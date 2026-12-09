@@ -74,8 +74,17 @@ struct SettingsView: View {
                         Label(feedback, systemImage: state.errorMessage == nil ? "info.circle" : "exclamationmark.circle")
                             .font(.callout).foregroundColor(.secondary).fixedSize(horizontal: false, vertical: true)
                     }
-                    Text(model.saveStatus.isEmpty ? L("Settings are saved automatically.", "设置自动保存。") : model.saveStatus)
-                        .font(.caption).foregroundColor(.secondary)
+                    HStack {
+                        Text(model.saveStatus.isEmpty ? L("Settings are saved automatically.", "设置自动保存。") : model.saveStatus)
+                            .font(.caption).foregroundColor(.secondary)
+                        if model.selectedTab == "setup" {
+                            Spacer()
+                            Link(
+                                L("Mac setup guide", "Mac 使用准备指南"),
+                                destination: setupGuideURL
+                            ).font(.caption)
+                        }
+                    }
                 }.padding(18)
             }.background(Color(nsColor: .windowBackgroundColor))
         }.frame(width: 900, height: 650)
@@ -85,6 +94,12 @@ struct SettingsView: View {
                     model.clearNavigationFocus?()
                 }
             }
+    }
+    private var setupGuideURL: URL {
+        var url = URLComponents(string: "https://doubao-say.lifeos.md")!
+        url.path = L("/guide/install", "/zh/guide/install")
+        url.fragment = L("first-run-on-mac", "mac-首次使用")
+        return url.url!
     }
     @ViewBuilder private var selectedPage: some View {
         switch model.selectedTab {
@@ -205,7 +220,10 @@ struct SettingsView: View {
             Form {
                 Text(L("Say a short sentence to confirm the recognition service and microphone work together.", "说一句简短的话，确认识别服务和麦克风可以一起工作。"))
                 HStack {
-                    Button(L("Voice test · 5 seconds", "语音测试 · 五秒")) { model.voiceTest?() }.disabled(model.setupBusy)
+                    Button(L("Voice test · 5 seconds", "语音测试 · 五秒")) { model.voiceTest?() }
+                        .buttonStyle(.borderedProminent)
+                        .tint(state.voiceChecked ? .secondary : .accentColor)
+                        .disabled(model.setupBusy)
                     Button(L("Stop / Cancel", "停止／取消")) { model.stopVoiceTest?(); model.stopTests() }
                 }
                 Text(L("This test sends audio to your selected service and never pastes text.", "此步骤会把音频发送至所选识别服务，不会粘贴文字。"))

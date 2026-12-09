@@ -84,6 +84,12 @@ class SettingsWindow:
         row(tr("Language", "界面语言"), self.language)
         self.autostart = row(tr("Start in background at login", "登录桌面后后台启动"),
                              Gtk.Switch(active=settings.autostart))
+        setup_guide = Gtk.LinkButton.new_with_label(
+            tr("https://doubao-say.lifeos.md/guide/install#first-run-on-linux",
+               "https://doubao-say.lifeos.md/zh/guide/install#linux-%E7%AC%AC%E4%B8%80%E6%AC%A1%E6%89%93%E5%BC%80"),
+            tr("Linux setup guide", "Linux 使用准备指南"))
+        setup_guide.set_halign(Gtk.Align.START)
+        box.append(setup_guide)
 
         section(tr("Audio", "音频"))
         self.sources = [("", tr("System default", "系统默认"))]

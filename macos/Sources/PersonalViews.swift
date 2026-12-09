@@ -249,6 +249,7 @@ struct InputHistoryView: View {
                     if model.history.count >= 100 { Button(L("Load more", "加载更多")) { model.more() } }
                 }
             }
+            .inputHistoryScrollEdges()
             Text(model.feedback).font(.caption).foregroundColor(.secondary)
         }.padding(16).onAppear { model.refresh() }
         .alert(L("Clear all local input history?", "清空全部本地输入历史？"), isPresented: $clearing) {
@@ -324,6 +325,17 @@ struct CorrectionSelectionText: NSViewRepresentable {
             let selection = text.substring(with: range)
             guard selection.count <= 80, !selection.contains("\n") else { return }
             DispatchQueue.main.async { self.parent.selected(selection, range) }
+        }
+    }
+}
+
+private extension View {
+    @ViewBuilder
+    func inputHistoryScrollEdges() -> some View {
+        if #available(macOS 26.0, *) {
+            scrollEdgeEffectStyle(.soft, for: [.top, .bottom])
+        } else {
+            self
         }
     }
 }
