@@ -3,6 +3,16 @@ from gi.repository import Gtk
 
 
 _CSS = """
+.doubao-window scrolledwindow.list-scroll-edges > undershoot.top {
+  background: linear-gradient(to bottom, @theme_bg_color, alpha(@theme_bg_color, 0));
+  box-shadow: none;
+}
+
+.doubao-window scrolledwindow.list-scroll-edges > undershoot.bottom {
+  background: linear-gradient(to top, @theme_bg_color, alpha(@theme_bg_color, 0));
+  box-shadow: none;
+}
+
 .doubao-window {
   font-size: 15px;
 }
@@ -25,7 +35,7 @@ _CSS = """
 
 .doubao-window .step-navigation button {
   min-height: 38px;
-  border-radius: 11px;
+  border-radius: 9px;
   padding-left: 6px;
   padding-right: 6px;
   font-size: 22px;
@@ -64,6 +74,11 @@ _CSS = """
   border-radius: 12px;
   padding-left: 14px;
   padding-right: 14px;
+}
+
+.doubao-window button.suggested-action:active:not(:disabled) {
+  box-shadow: inset 0 2px 4px alpha(@theme_fg_color, 0.24);
+  opacity: 0.82;
 }
 
 .doubao-window entry,

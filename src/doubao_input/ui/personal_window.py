@@ -102,6 +102,7 @@ class PersonalWindow:
         vocabulary.append(self.label(tr("Sent, polished results and corrections you confirmed from the last 30 days are counted. AI receives candidate terms and counts via your polishing service, not full input history. Select terms before adding.", "统计最近 30 天已发送的润色结果和你确认过的纠正。AI 通过你的润色服务接收候选词和次数，不会发送完整历史；选择后才加入词库。")))
         self.candidate_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
         candidate_scroll = Gtk.ScrolledWindow(min_content_height=120, vexpand=True)
+        candidate_scroll.add_css_class("list-scroll-edges")
         candidate_scroll.set_child(self.candidate_box); vocabulary.append(candidate_scroll)
         self.button(vocabulary, tr("Add selected terms", "添加所选词汇"), self.add_selected)
         vocabulary.append(Gtk.Separator())
@@ -109,6 +110,7 @@ class PersonalWindow:
         vocabulary.append(self.label(tr("Only corrections you confirm in Input history are remembered. Context is kept to avoid replacing legitimate words elsewhere.", "只记住你在输入历史中确认过的纠正，保留语境，避免误改其他地方的正确词。")))
         self.memory_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
         memory_scroll = Gtk.ScrolledWindow(min_content_height=100, vexpand=True)
+        memory_scroll.add_css_class("list-scroll-edges")
         memory_scroll.set_child(self.memory_box); vocabulary.append(memory_scroll)
 
         history = self.page(notebook, tr("30-day history", "30 天历史"))
@@ -120,7 +122,10 @@ class PersonalWindow:
         self.button(buttons, tr("Clear history…", "清空历史…"), self.confirm_clear)
         history.append(buttons)
         self.history_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
-        scroll = Gtk.ScrolledWindow(vexpand=True); scroll.set_child(self.history_box); history.append(scroll)
+        scroll = Gtk.ScrolledWindow(vexpand=True)
+        scroll.add_css_class("list-scroll-edges")
+        scroll.set_child(self.history_box)
+        history.append(scroll)
         self.button(history, tr("Load more", "加载更多"), self.more)
         from doubao_input.ui.speech_evaluation import SpeechEvaluationPage
         evaluation = self.page(notebook, tr("Speech evaluation", "语音评测"), scroll=True)
