@@ -104,7 +104,7 @@ const setup = defineProjectSetup<MacContext>({
 });
 
 export default defineTestProject<MacContext>({
-  test: { maxConcurrency: 1, testTimeout: 6 * 60_000 },
+  test: { maxConcurrentFiles: 1, maxConcurrentProjects: 1, testTimeout: 6 * 60_000 },
   projects: [{ name: 'macos-settings', retry: 0, setup, files: { include: ['cases/macos-settings.yaml'] } }],
   nodes: createMidsceneNodes<MacContext>({
     agentClass: ComputerAgent,

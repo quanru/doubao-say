@@ -329,7 +329,7 @@ const productProject = (environment: 'ubuntu' | 'omarchy') => ({
 });
 
 export default defineTestProject<DesktopContext>({
-  test: { maxConcurrency: 1, testTimeout: 8 * 60_000 },
+  test: { maxConcurrentFiles: 1, maxConcurrentProjects: 1, testTimeout: 8 * 60_000 },
   // Retries are scoped to failed cases. Every attempt stays visible in the
   // official Midscene report, and agent acquisition resets its fixture.
   projects: [

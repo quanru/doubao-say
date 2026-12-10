@@ -95,7 +95,8 @@ test('retains all product cases without shard tags or project filters', async ()
   const product = config.slice(config.indexOf('const productProject'), config.indexOf('export default'));
   assert.match(product, /files: \{ include: productCaseFiles \}/);
   assert.doesNotMatch(product, /tags:/);
-  assert.match(config, /maxConcurrency: 1/);
+  assert.match(config, /maxConcurrentFiles: 1/);
+  assert.match(config, /maxConcurrentProjects: 1/);
 });
 
 test('keeps visual E2E interactions at task level with proven tap exceptions', async () => {

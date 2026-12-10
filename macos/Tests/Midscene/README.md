@@ -72,7 +72,7 @@ variables over secrets. Only model verification and case execution receive
 these credentials. Fork pull requests are skipped. It runs the native
 `midscene-test model verify` compatibility check before building the fixture.
 
-The workflow uses Node 24 and locked Midscene 1.15.4 dependencies. Like Rome,
+The workflow uses Node 24 and locked Midscene 1.19.2 dependencies. Like Rome,
 it appends the native `.midscene/test-results/*/result.md` to the Actions
 Summary, removes the artifact-local report link, and adds an artifact download
 link. If setup fails before a result exists, the Summary says so explicitly.
