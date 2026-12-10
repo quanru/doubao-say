@@ -1,3 +1,9 @@
+doubao-say (1.10.0-1) noble; urgency=medium
+
+  * Finish active evdev dictation on any non-Escape key press.
+
+ -- quanru <quanruzhuoxiu@gmail.com>  Thu, 10 Dec 2026 10:00:00 +0800
+
 doubao-say (1.9.0-1) noble; urgency=medium
 
   * Add opt-in AIOC walkie-talkie dictation and automatic standby.

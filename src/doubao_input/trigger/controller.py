@@ -55,9 +55,9 @@ class TriggerController:
             return self._available
         generation = self._generation + 1
         configured = (settings.doubao_key, *settings.doubao_modifiers)
-        keys = ({1} | set(CAPTURABLE_KEY_CODES)) if (self.capturing or settings.doubao_key == 464) else (
+        keys = ({1} | set(CAPTURABLE_KEY_CODES)) if self.capturing else (
             {1}.union(*(equivalent_key_codes(code) for code in configured))
-            if settings.doubao_key else set())
+            if settings.doubao_key else {1})
         candidate = self._factory(on_press=lambda: None, on_release=lambda: None,
             on_key=lambda code, pressed: self._edge(code, pressed) if generation == self._generation else None,
             on_aux=lambda action, pressed: self._aux_edge(action, pressed)
@@ -65,6 +65,7 @@ class TriggerController:
             on_aux_error=lambda message: self._error(message)
             if generation == self._generation else None,
             on_error=lambda message: self._device_error(message) if generation == self._generation else None,
+            recording_key=self._is_recording if not self.capturing else None,
             key_codes=keys, vibekey_enabled=settings.vibekey_enabled,
             shortcut=(settings.doubao_key, settings.doubao_modifiers), capturing=self.capturing)
         try:
@@ -155,8 +156,8 @@ class TriggerController:
             return
         if not self._settings or not self._gesture:
             return
-        if (pressed and self._settings.doubao_key == 464 and code != 464
-                and self._is_recording()):
+        if pressed and self._is_recording():
+            self.cancel_gesture()
             self._actions[1]()
             return
         if pressed:
