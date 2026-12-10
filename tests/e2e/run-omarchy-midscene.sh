@@ -167,7 +167,7 @@ echo "Installing the source checkout through its unified installer."
 # against the same repositories that will supply the plugin's runtime libraries.
 # Preserve its native Wayland session so the installer includes layer-shell.
 ssh_session_tty "printf '%s\\n' omarchy | sudo -S -v && \
-  sudo pacman -Syu --noconfirm && '$PLUGIN_DIR/install.sh' --yes"
+  sudo env OMARCHY_ALLOW_DIRECT_PACMAN=1 pacman -Syu --noconfirm && '$PLUGIN_DIR/install.sh' --yes"
 ssh_session "pacman -Q gtk4-layer-shell && python3 -c \"import gi; gi.require_version('Gtk4LayerShell', '1.0'); from gi.repository import Gtk4LayerShell\""
 ssh_guest "test -f /home/omarchy/.local/share/applications/doubao-say.desktop && \
   grep -Fq '$PLUGIN_DIR/start.sh' /home/omarchy/.local/share/applications/doubao-say.desktop"
