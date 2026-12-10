@@ -38,6 +38,9 @@ class PolishSettings(Gtk.Box):
         self.provider.append("chatgpt", tr("ChatGPT plan", "ChatGPT 套餐"))
         self.provider.set_active_id(settings.polish_provider)
         self.details.append(self._row(tr("Polishing service", "润色服务"), self.provider))
+        self.details.append(Gtk.Label(xalign=0, wrap=True, label=tr(
+            "Polishing sends short text from the active window to the selected service to clarify names and terms.",
+            "润色时会将当前窗口的简短文本发送给所选服务，用于校正人名和术语。")))
         self.chatgpt = ChatGPTSettings(settings.polish_chatgpt_model, self._queue_save)
         self.chatgpt.set_visible(settings.polish_provider == "chatgpt")
         self.details.append(self.chatgpt)

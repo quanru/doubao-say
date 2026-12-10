@@ -7,7 +7,7 @@ struct PolishingSettingsView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 Toggle(L("Voice polishing · experimental", "语音润色 · 实验特性"), isOn: $model.draft.polishEnabled)
-                Text(L("Text and pause previews are sent to the selected polishing service. Dictation has a five-second limit; failures retain the original text.", "文字和停顿预览会发送到已选润色服务。听写润色最多等待五秒，失败时保留原文。"))
+                Text(L("Dictation, pause previews and relevant text from the focused window are sent to the selected polishing service. Dictation has a five-second limit; failures retain the original text.", "听写文字、停顿预览和焦点窗口内的相关文本会发送到已选润色服务。听写润色最多等待五秒，失败时保留原文。"))
                     .font(.callout).foregroundColor(.secondary)
                 Picker(L("Polishing service", "润色服务"), selection: $model.draft.polishProvider) {
                     Text(L("API key", "API Key")).tag("api")
