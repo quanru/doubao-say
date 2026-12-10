@@ -53,8 +53,9 @@ cases:
       - computer.selectTriggerPreset: { preset: F8 }
       - aiAssert: Active trigger shows F8 and F8 is selected in the trigger dropdown.
       - aiTap: Right-arrow Next button in the fixed top navigation
+      - aiHover: The Voice test heading in the content panel, away from the navigation arrows
       - aiWaitFor:
-          prompt: Voice test shows Try a sentence. Nothing gets pasted and the right-arrow Next button is disabled.
+          prompt: The Voice test heading reads Try a sentence. Nothing gets pasted. In the top navigation, the right-arrow Next button is dimmed and disabled compared with the enabled left-arrow Previous button.
           options: { timeoutMs: 30000, checkIntervalMs: 1000 }
       - aiTap: Left-arrow Previous button in the fixed top navigation
       - aiWaitFor:
