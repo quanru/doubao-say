@@ -239,6 +239,86 @@ class AudioCapture:
         return sd.default.device[0]
 
 
+
+class StandbyMicrophone:
+    """Keep one input stream open and retain only its latest idle PCM block."""
+
+    def __init__(self, device, on_rms):
+        self._input = AudioCapture()
+        self._input.device = device
+        self._default_rms = on_rms
+        self._lock = threading.Lock()
+        self._callbacks = None
+        self._latest = b""
+        self._warm()
+
+    @property
+    def device(self):
+        return self._input.device
+
+    @device.setter
+    def device(self, value):
+        if value != self.device:
+            self.close()
+            self._input.device = value
+            self._warm()
+
+    @property
+    def is_capturing(self):
+        return self._callbacks is not None
+
+    def _warm(self):
+        try:
+            self._open()
+        except Exception:
+            logger.warning("Standby microphone unavailable; will retry on activation")
+
+    def _open(self):
+        self._input.start(self._receive, on_error=self._failed)
+
+    def _receive(self, data):
+        with self._lock:
+            if self._callbacks is None:
+                self._latest = bytes(data)
+            else:
+                audio, rms, _ = self._callbacks
+                AudioCapture._dispatch_audio(data, audio, rms)
+
+    def _failed(self, error):
+        with self._lock:
+            self._latest = b""
+            if self._callbacks and self._callbacks[2]:
+                self._callbacks[2](error)
+
+    def start(self, on_audio_data, *, on_rms=None, on_error=None):
+        if not self._input.is_capturing:
+            self.close()
+            self._open()
+        with self._lock:
+            if self._callbacks is None:
+                self._callbacks = (on_audio_data, self._default_rms if on_rms is None else on_rms, on_error)
+                if self._latest:
+                    on_audio_data(self._latest)
+                    self._latest = b""
+
+    def stop(self):
+        with self._lock:
+            self._callbacks = None
+            self._latest = b""
+
+    def finish(self):
+        if self.is_capturing:
+            try:
+                self._input.finish()
+            finally:
+                self.stop()
+                self._warm()
+
+    def close(self):
+        self._input.stop()
+        self.stop()
+
+
 def _load_sounddevice():
     try:
         import sounddevice as sd

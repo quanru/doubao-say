@@ -18,7 +18,7 @@ from gi.repository import GLib
 
 from doubao_input.doubao.app_state import AppState, LoginStatus, RecordingState
 from doubao_input.doubao.asr_client import ASRClient
-from doubao_input.doubao.audio_capture import AudioCapture
+from doubao_input.doubao.audio_capture import AudioCapture, StandbyMicrophone
 from doubao_input.doubao.config import STOP_SAFETY_TIMEOUT
 from doubao_input.doubao.params_store import ASRParams, ParamsStore
 from doubao_input.i18n import tr
@@ -58,6 +58,8 @@ class TranscriptionManager:
         self._primed_audio = []
         self._primed_bytes = 0
         self._audio_generation = 0
+        self._audio_ready = False
+        self._asr_open = False
 
         # Callbacks set by app.py
         self.on_auth_expired = None  # () -> None
@@ -119,6 +121,7 @@ class TranscriptionManager:
         with self._prime_lock:
             self._audio_generation += 1
             self._priming = True
+            self._audio_ready = True  # Radio receiver already owns an active capture.
             self._primed_audio = [pre_roll]
             self._primed_bytes = len(pre_roll)
         self._start_recording()
@@ -132,13 +135,14 @@ class TranscriptionManager:
             if self._priming:
                 return True
             self._audio_generation += 1
+            self._audio_ready = False
             audio_generation = self._audio_generation
             self._priming = True
             self._primed_audio = []
             self._primed_bytes = 0
         try:
             self.audio_capture.start(
-                on_audio_data=self._capture_audio,
+                on_audio_data=lambda data: self._capture_audio(audio_generation, data),
                 on_error=lambda error: GLib.idle_add(
                     self._deliver_audio_error, audio_generation, error
                 ),
@@ -170,8 +174,12 @@ class TranscriptionManager:
         )
         return GLib.SOURCE_REMOVE
 
-    def _capture_audio(self, data: bytes) -> None:
+    def _capture_audio(self, generation: int, data: bytes) -> None:
         with self._prime_lock:
+            if generation != self._audio_generation or not data:
+                return
+            first_block = not self._audio_ready
+            self._audio_ready = True
             if self._priming:
                 chunk = bytes(data)
                 self._primed_audio.append(chunk)
@@ -180,6 +188,8 @@ class TranscriptionManager:
                     self._primed_bytes -= len(self._primed_audio.pop(0))
                 return
         self.asr_client.send_audio(data)
+        if first_block:
+            GLib.idle_add(self._update_listening_state, generation)
 
     def _trace(self, stage):
         if self.on_diagnostic:
@@ -256,6 +266,7 @@ class TranscriptionManager:
         self._generation += 1
         self._stopped_at = None
         self._wire_asr_callbacks()
+        self._asr_open = False
         self.asr_client.prepare()
         self._set_state(RecordingState.STARTING)
         self.app_state.transcription_text = ""
@@ -266,6 +277,7 @@ class TranscriptionManager:
         # Only confirmed gestures move locally buffered PCM into the ASR queue.
         # New capture callbacks cannot overtake the pre-roll while this lock is held.
         self._commit_primed_audio()
+        self._update_listening_state(self._audio_generation)
 
         # Try provider credentials first. Only the web-account provider can
         # recover missing credentials through WebView extraction.
@@ -335,7 +347,14 @@ class TranscriptionManager:
 
     def _on_asr_open(self) -> bool:
         self._trace("connected")
-        if self.app_state.recording_state == RecordingState.STARTING:
+        self._asr_open = True
+        return self._update_listening_state(self._audio_generation)
+
+    def _update_listening_state(self, generation):
+        if (generation == self._audio_generation and self._audio_ready
+                and (self._asr_open or (isinstance(self.audio_capture, StandbyMicrophone)
+                                       and self.audio_capture.is_capturing))
+                and self.app_state.recording_state == RecordingState.STARTING):
             self._set_state(RecordingState.RECORDING)
         return GLib.SOURCE_REMOVE
 
