@@ -72,6 +72,10 @@ class DoubaoInputApp(VoiceMixin, RuntimeMixin, RadioMixin, Gtk.Application):
         open_control = Gio.SimpleAction.new("open-control", None)
         open_control.connect("activate", lambda *_: self._control.show() if self._control else None)
         self.add_action(open_control)
+        open_recent = Gio.SimpleAction.new("open-recent", None)
+        open_recent.connect("activate", lambda *_: self._show_personal(recent=True))
+        self.add_action(open_recent)
+        self._clipboard_notice_timer = None
         for name in ("background", "trigger-debug"):
             self.add_main_option(name, 0, GLib.OptionFlags.NONE, GLib.OptionArg.NONE, name, None)
         GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, signal.SIGTERM, self._terminate)

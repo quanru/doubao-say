@@ -249,6 +249,7 @@ class Settings:
     vibekey_press_key: int = 14
     vibekey_press_modifiers: tuple[int, ...] = (125,)
     input_method: str = "clipboard"
+    copy_after_input: bool = False
     autostart: bool = False
     microphone: str = ""
     asr_provider: str = "doubao"
@@ -270,6 +271,8 @@ class Settings:
                 or type(self.aioc_threshold) not in (int, float)
                 or not 0.001 <= self.aioc_threshold <= 0.2):
             raise ValueError(tr("Invalid AIOC settings", "无效的 AIOC 设置"))
+        if type(self.copy_after_input) is not bool:
+            raise ValueError("Invalid copy_after_input setting")
         if self.input_method not in INPUT_METHODS:
             raise ValueError(tr("Unsupported input method", "不支持的输入方式"))
         if self.waveform_style not in WAVEFORM_STYLES:

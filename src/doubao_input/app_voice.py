@@ -329,11 +329,34 @@ class VoiceMixin:
             self._notify_recovery()
 
 
+    def _copy_after_input(self, text):
+        if not self.settings.copy_after_input:
+            return
+        from gi.repository import Gdk
+        try:
+            Gdk.Display.get_default().get_clipboard().set(text)
+        except Exception:
+            logger.warning("Could not copy delivered text to clipboard")
+            self._notify_recovery()
+            return
+        notice = Gio.Notification.new(tr("Doubao Say", "豆包说"))
+        notice.set_body(tr("Copied to clipboard. Ready to paste.", "已复制到剪贴板，可以直接粘贴。"))
+        notice.set_default_action("app.open-recent")
+        self.send_notification("input-copied", notice)
+        if self._clipboard_notice_timer:
+            GLib.source_remove(self._clipboard_notice_timer)
+        def dismiss():
+            self._clipboard_notice_timer = None
+            self.withdraw_notification("input-copied")
+            return False
+        self._clipboard_notice_timer = GLib.timeout_add(2500, dismiss)
+
+
     def _notify_recovery(self):
         notice = Gio.Notification.new(tr("Doubao Say", "豆包说"))
         notice.set_body(tr("Your text is kept in the app. Open Doubao Say to copy or retry.",
                            "文字已保留在应用中，打开豆包说即可复制或重试。"))
-        notice.set_default_action("app.open-control")
+        notice.set_default_action("app.open-recent")
         self.send_notification("input-recovery", notice)
 
 
