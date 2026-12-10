@@ -1,8 +1,10 @@
-import Foundation
+import AppKit
 
 /// Owns speculative/final requests for one utterance. Late callbacks cannot cross generations.
 @MainActor
 final class PolishCoordinator {
+    private var captureID = UUID()
+    private var candidates: [ScreenContext.Candidate] = []
     private var generation = UUID()
     private var client: PolishClient?
     private var timer: DispatchWorkItem?
@@ -21,6 +23,16 @@ final class PolishCoordinator {
 
     func begin(settings: MacSettings, key: String) {
         cancel(); self.settings = settings; self.key = key
+        guard settings.polishEnabled, !key.isEmpty, let pid = NSWorkspace.shared.frontmostApplication?.processIdentifier,
+              pid != ProcessInfo.processInfo.processIdentifier else { return }
+        let id = captureID
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let snapshot = ScreenContext.capture(pid: pid)
+            DispatchQueue.main.async { [weak self] in
+                guard let self, self.captureID == id else { return }
+                self.candidates = snapshot
+            }
+        }
     }
     func update(text: String, speaking: Bool) {
         let changed = currentText != text
@@ -85,10 +97,11 @@ final class PolishCoordinator {
                 self.onPreview?(result ?? text, false)
             }
         }
-        request.start(text: text, settings: settings, apiKey: key)
+        request.start(text: text, settings: settings, apiKey: key, screenContext: ScreenContext.select(candidates, for: text))
     }
     private func invalidateRequest() { generation = UUID(); client?.cancel(); client = nil }
     func cancel() {
+        captureID = UUID(); candidates = []
         timer?.cancel(); timer = nil; invalidateRequest()
         snapshot = ""; cached = nil; cachedPolished = false; finalCompletion = nil; finalOriginal = ""; currentText = ""; speaking = false
     }
