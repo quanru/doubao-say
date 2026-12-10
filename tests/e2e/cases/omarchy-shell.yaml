@@ -3,6 +3,7 @@ cases:
     steps:
       - shell.openSystemMenu: {}
       - aiAssert: The Omarchy system menu is open, and its Shutdown item is clearly readable.
+      - aiHover: The Lock row in the open Omarchy system menu
       - aiAssert: The Lock row in the open system menu has a blue-gray focus highlight behind its text; the adjacent Screensaver and Suspend rows do not have that highlighted background.
       - shell.closeSystemMenu: {}
       - shell.moveBarLeft: {}
