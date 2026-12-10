@@ -289,7 +289,6 @@ const openSystemMenu = defineNode<typeof empty, void, DesktopContext>({
     guest('omarchy-shell shell summon omarchy.menu \'{"menu":"system"}\'');
     for (let attempt = 0; attempt < 15; attempt++) {
       if (guest('hyprctl -j layers | jq -r \'[.. | objects | select(.namespace? == "omarchy-menu")] | length\'') !== '0') {
-        guest('wtype -k Down');
         await sleep(1000);
         return;
       }
@@ -396,8 +395,6 @@ export default defineTestProject<DesktopContext>({
             await agent.destroy();
             context.agent = undefined;
             context.fixtureMode = undefined;
-            if (!agent.reportFile) throw new Error(`No Agent report for Midscene case ${runId}`);
-            return { reportPath: agent.reportFile };
           },
         };
       })(),

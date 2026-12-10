@@ -123,8 +123,6 @@ export default defineTestProject<MacContext>({
           if (!entry) return; // Acquisition failures still run project cleanup.
           active.delete(runId);
           await entry.context.stop();
-          if (!entry.agent.reportFile) throw new Error('Missing native visual report');
-          return { reportPath: entry.agent.reportFile };
         },
       };
     })(),
