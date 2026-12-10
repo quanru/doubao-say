@@ -29,6 +29,33 @@ class StreamResponse(Response):
 
 
 class PolishTest(TestCase):
+    def setUp(self):
+        self.screen_context = self.enterContext(
+            patch("doubao_input.polish.read_screen_context", return_value=""))
+
+    def test_screen_context_ranks_and_bounds_references(self):
+        from doubao_input.screen_context import select_context
+        candidates = {"旧消息归档": 0, "评审负责人：沈栩宁": 0, "11:30": 3}
+        self.assertEqual(select_context("请把评审发给沈许宁", candidates), "评审负责人：沈栩宁")
+        self.assertEqual(select_context("明天下雨", candidates), "")
+        many = {("项目" + "文" * 120 + str(index)): 0 for index in range(5)}
+        result = select_context("项目", many)
+        self.assertEqual(len(result), 300)
+        self.assertEqual(len(result.splitlines()), 3)
+
+    def test_manager_sends_screen_text_as_reference_data(self):
+        self.screen_context.return_value = "项目成员：沈栩宁"
+        client = Mock()
+        client.polish.return_value = "请联系沈栩宁。"
+        manager = PolishManager(lambda callback: callback(), client)
+        self.addCleanup(manager.close)
+        done = Event()
+        manager.start("请联系沈许宁", Settings(), "key", lambda *_: done.set())
+        self.assertTrue(done.wait(1))
+        self.assertEqual(json.loads(client.polish.call_args.args[0]), {
+            "transcript": "请联系沈许宁", "screen_text": "项目成员：沈栩宁"})
+
+
     def test_readable_layout_rules_preserve_paragraph_and_list_spacing(self):
         self.assertIn("各段之间空一行", DEFAULT_POLISH_PROMPT_ZH)
         self.assertIn("简短表达无需拆段", DEFAULT_POLISH_PROMPT_ZH)
