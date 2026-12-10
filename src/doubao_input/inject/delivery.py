@@ -3,9 +3,10 @@ from threading import Event
 
 
 class Delivery:
-    def __init__(self, schedule, target, paste, enter, changed, worker):
+    def __init__(self, schedule, target, paste, enter, changed, worker, *, on_input=lambda text: None):
         self.schedule, self.target = schedule, target
         self.paste, self.enter, self.changed = paste, enter, changed
+        self.on_input = on_input
         self.worker = worker
         self.busy = False
         self.want_enter = False
@@ -56,6 +57,8 @@ class Delivery:
             return "attempted" if self.paste(text, target, token.is_set) else "failed"
 
         def pasted(status):
+            if status == "attempted":
+                self.on_input(text)
             if status == "attempted" and self.want_enter:
                 self.schedule(150, lambda: self._run_enter(token, target))
             else:

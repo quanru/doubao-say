@@ -56,11 +56,13 @@ class PersonalWindow:
             notebook.append_page(box, Gtk.Label(label=title))
         return box
 
-    def show(self):
+    def show(self, *, recent=False):
         if self.window is None:
             self.build()
         self.set_recent(self.recent.text)
         self.refresh()
+        if recent:
+            self.notebook.set_current_page(0)
         self.window.present()
 
     def set_recent(self, text, status=None):
@@ -75,6 +77,7 @@ class PersonalWindow:
         apply_window_style(self.window)
         outer = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
         notebook = Gtk.Notebook(vexpand=True)
+        self.notebook = notebook
         outer.append(notebook)
         recent = self.page(notebook, tr("Recent text", "最近文字"))
         recent.append(self.label(tr("Edit the latest text before copying or retrying.", "可编辑最近文字，再复制或重试输入。")))

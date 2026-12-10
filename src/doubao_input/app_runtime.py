@@ -90,7 +90,7 @@ class RuntimeMixin:
             lambda text, target, cancelled: self._injector.inject(text, expected_target=target, cancelled=cancelled,
                 method=self.settings.input_method),
             lambda target, cancelled: self._injector.send_enter(expected_target=target, cancelled=cancelled),
-            self._delivery_changed, InputWorker(GLib.idle_add))
+            self._delivery_changed, InputWorker(GLib.idle_add), on_input=self._copy_after_input)
         self._polisher = PolishManager(GLib.idle_add)
 
         # ---- TranscriptionManager (state machine) ----
@@ -295,11 +295,11 @@ class RuntimeMixin:
         return not self._busy() and not (audio and audio.is_capturing)
 
 
-    def _show_personal(self):
+    def _show_personal(self, *, recent=False):
         from doubao_input.ui.personal_window import PersonalWindow
         if self._personal_window is None:
             self._personal_window = PersonalWindow(self._personal_store, lambda: self.settings, self._polish_key, self.recent, self._retry_recent, self._can_evaluate_speech)
-        self._personal_window.show()
+        self._personal_window.show(recent=recent)
 
 
     def _check_updates(self):
