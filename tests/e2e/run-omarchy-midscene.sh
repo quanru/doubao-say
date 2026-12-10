@@ -163,11 +163,11 @@ echo "Installing the source checkout through its unified installer."
 # The official ISO harness creates this disposable account with password
 # "omarchy". Authorize sudo inside the same PTY that install.sh and
 # omarchy-pkg-add use, matching a user who has just authenticated in a terminal.
-# The compact prebuilt VM omits Pacman's sync databases, so refresh metadata in
-# this disposable guest before asking the unchanged installer to resolve packages.
+# The compact VM omits Pacman's sync databases. Upgrade the disposable guest
+# against the same repositories that will supply the plugin's runtime libraries.
 # Preserve its native Wayland session so the installer includes layer-shell.
 ssh_session_tty "printf '%s\\n' omarchy | sudo -S -v && \
-  sudo pacman -Sy --noconfirm && '$PLUGIN_DIR/install.sh' --yes"
+  sudo pacman -Syu --noconfirm && '$PLUGIN_DIR/install.sh' --yes"
 ssh_session "pacman -Q gtk4-layer-shell && python3 -c \"import gi; gi.require_version('Gtk4LayerShell', '1.0'); from gi.repository import Gtk4LayerShell\""
 ssh_guest "test -f /home/omarchy/.local/share/applications/doubao-say.desktop && \
   grep -Fq '$PLUGIN_DIR/start.sh' /home/omarchy/.local/share/applications/doubao-say.desktop"
