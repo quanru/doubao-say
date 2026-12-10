@@ -11,7 +11,7 @@ from dataclasses import dataclass
 
 from doubao_input.doubao.host_tools import command_candidates
 from doubao_input.desktop import is_x11
-from doubao_input.inject.target import focused_target, x11_window
+from doubao_input.inject.target import focused_target, has_focused_input, x11_window
 from doubao_input.inject.direct import type_text
 from doubao_input.settings import CAPTURABLE_KEY_CODES
 
@@ -87,31 +87,64 @@ class Injector:
                 return type_text(text, expected_target, cancelled)
         if method != "clipboard":
             return False
+        return self._clipboard_delivery(text, use_shift, expected_target, cancelled, automatic=False) == "attempted"
+
+    def paste_or_copy(self, text, target, cancelled):
+        return self._clipboard_delivery(text, None, target, cancelled, automatic=True)
+
+    def _clipboard_delivery(self, text, use_shift, expected_target, cancelled, *, automatic):
         if not text or cancelled():
-            return False
-        if expected_target and focused_target() != expected_target:
-            return False
+            return "cancelled"
+        if not automatic and expected_target and focused_target() != expected_target:
+            return "target_changed"
         if use_shift is None:
             use_shift = active_window_needs_shift()
         with self._lock:
             if cancelled():
-                return False
+                return "cancelled"
             snapshot = self._snapshot_clipboard()
+            if automatic and cancelled():
+                return "cancelled"
             ok_copy = self._copy_to_clipboard(text)
             if not ok_copy:
                 logger.error("clipboard copy failed; cannot inject")
-                return False
+                return "failed"
+            keep_copy = False
             try:
                 time.sleep(PASTE_DELAY)
                 if cancelled():
-                    return False
+                    return "cancelled"
+                if automatic:
+                    backend = "x11" if is_x11() else "wayland"
+                    modifiers = ["-M", "ctrl"]
+                    if use_shift:
+                        modifiers += ["-M", "shift"]
+                    sent = (self._current_clipboard_text(backend) == text
+                            and self._focused_shortcut(expected_target, cancelled, [*modifiers, "-k", "v"]))
+                    if cancelled():
+                        return "cancelled"
+                    if sent:
+                        return "attempted"
+                    keep_copy = True
+                    return "copied" if self._current_clipboard_text(backend) == text else "failed"
                 if expected_target and focused_target() != expected_target:
-                    return False
-                return self._simulate_paste(use_shift=use_shift, cancelled=cancelled)
+                    return "target_changed"
+                return "attempted" if self._simulate_paste(use_shift=use_shift, cancelled=cancelled) else "failed"
             finally:
-                if snapshot:
+                if snapshot and not keep_copy:
                     time.sleep(CLIPBOARD_RESTORE_DELAY)
                     self._restore_clipboard_if_unchanged(snapshot, text)
+
+    @staticmethod
+    def _focused_shortcut(target, cancelled, keys):
+        if cancelled() or not has_focused_input(target) or cancelled():
+            return False
+        try:
+            subprocess.run(["wtype", *keys], check=True, timeout=1,
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            return True
+        except (OSError, subprocess.SubprocessError):
+            return False
 
     def inject_via_uinput_only(self, use_shift: bool = False) -> bool:
         """Just synthesize Ctrl+V (use when caller already filled clipboard)."""
@@ -127,9 +160,11 @@ class Injector:
                     pass
                 self._ui = None
 
-    def send_enter(self, expected_target=None, *, cancelled=lambda: False) -> bool:
+    def send_enter(self, expected_target=None, *, cancelled=lambda: False, require_input=False) -> bool:
         """Send one Return, using the same virtual keyboard as paste."""
         with self._lock:
+            if require_input:
+                return self._focused_shortcut(expected_target, cancelled, ["-k", "Return"])
             pressed = False
             try:
                 if cancelled():

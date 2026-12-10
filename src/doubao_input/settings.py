@@ -217,7 +217,7 @@ def write_atomic(path, data, mode=0o600):
             temporary.unlink(missing_ok=True)
 
 
-INPUT_METHODS = ("clipboard", "direct")
+INPUT_METHODS = ("clipboard", "direct", "auto")
 
 WAVEFORM_STYLES = ("bars", "waves", "ripples", "basketball")
 

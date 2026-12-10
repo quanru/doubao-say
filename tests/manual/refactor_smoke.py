@@ -72,11 +72,12 @@ def main():
                 assert Settings.load().waveform_style == style
             for index, method in enumerate(INPUT_METHODS):
                 window.input_method.set_selected(index)
-                assert window.direct_hint.get_visible() == (method == "direct")
+                assert window.input_hint.get_text() == window.input_hints[method]
                 assert app.settings.input_method == method
                 assert Settings.load().input_method == method
                 app._delivery.paste("routing probe", "fake-target", lambda: False)
                 assert injector.return_value.inject.call_args.kwargs["method"] == method
+            window.input_method.set_selected(INPUT_METHODS.index("direct"))
             # Saving while busy must restore the selection and saved preference.
             with patch.object(app, "_busy", return_value=True):
                 window.input_method.set_selected(0)

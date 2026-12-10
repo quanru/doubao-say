@@ -151,16 +151,19 @@ class SettingsWindow:
         self.input_method = Gtk.DropDown.new_from_strings([
             tr("Clipboard paste (default)", "剪贴板粘贴（默认）"),
             tr("Direct typing", "直接输入"),
+            tr("Automatic", "自动"),
         ])
         self.input_method.set_selected(INPUT_METHODS.index(settings.input_method))
         row(tr("Text input method", "文字输入方式"), self.input_method)
+        self.input_hints = {
+            "clipboard": tr("Paste the full text into the original window.", "将整段文字粘贴到原窗口。"),
+            "direct": tr("Type character by character. A newline may send the message.", "逐字输入，换行可能发送消息。"),
+            "auto": tr("Paste into the focused field, otherwise copy to the clipboard.", "输入框有焦点时粘贴，否则复制到剪贴板。"),
+        }
+        self.input_hint = Gtk.Label(xalign=0, wrap=True, label=self.input_hints[settings.input_method])
+        box.append(self.input_hint)
         self.copy_after_input = row(tr("Copy text to clipboard after input", "输入后用本次文字覆盖剪贴板"),
                                     Gtk.Switch(active=settings.copy_after_input))
-        self.direct_hint = Gtk.Label(xalign=0, wrap=True, label=tr(
-            "Direct typing requires wtype and a compatible Wayland desktop (tested on Hyprland). Long text takes longer. Newlines and tabs act as Enter and Tab keys and may submit messages or move focus. Failure keeps your text without falling back to paste; some characters may already have been typed.",
-            "直接输入需要安装 wtype 并使用兼容的 Wayland 桌面（已在 Hyprland 验证）。长文本输入较慢；换行和制表符相当于回车和 Tab，可能发送消息或切换焦点。失败时保留文字，不自动转为粘贴；可能已有部分文字输入。"))
-        self.direct_hint.set_visible(settings.input_method == "direct")
-        box.append(self.direct_hint)
         def use_key(key, modifiers=()):
             if apply_key:
                 apply_key(key, modifiers)
@@ -419,7 +422,7 @@ class SettingsWindow:
 
     def _changed(self, *_):
         self._save_current()
-        self.direct_hint.set_visible(self._settings.input_method == "direct")
+        self.input_hint.set_text(self.input_hints[self._settings.input_method])
 
     def _sync_vibekey_details(self):
         self.vibekey_details.set_visible(self.vibekey.get_active())
