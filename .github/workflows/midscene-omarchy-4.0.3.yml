@@ -143,6 +143,13 @@ jobs:
           done
           exit 1
 
+      # Package installation can reset device permissions after the VM restore.
+      - name: Grant the runner KVM access before starting QEMU
+        run: |
+          test -c /dev/kvm
+          sudo setfacl -m "u:$(id -u):rw" /dev/kvm
+          (exec 3<>/dev/kvm)
+
       - name: Run real Omarchy Midscene project
         id: midscene-test
         run: timeout --signal=TERM --kill-after=10s 220m tests/e2e/run-omarchy-midscene.sh "$PROJECT"
