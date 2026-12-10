@@ -46,12 +46,18 @@ class EvdevPtt:
         on_error: Callable[[str], None] | None = None,
         on_key: Callable[[int, bool], None] | None = None,
         key_codes: set[int] | None = None,
+        recording_key: Callable[[], bool] | None = None,
     ) -> None:
         self._on_press = on_press
         self._on_release = on_release
         self._on_error = on_error
         self._on_key = on_key
         self._keys = key_codes if key_codes is not None else ({100, 464} if on_key else {KEY_RIGHTALT})
+        self._recording_key = recording_key
+        self._recording_codes = set()
+        if recording_key:
+            from evdev import ecodes
+            self._recording_codes = set(ecodes.KEY) - self._keys
         self._pressed_sources = {}
         self._all_paths = ()
         self._thread: threading.Thread | None = None
@@ -110,7 +116,7 @@ class EvdevPtt:
                 if dev.name.startswith("doubao-say-"):
                     dev.close()
                     continue
-                if self._keys.intersection(caps.get(EV_KEY, [])):
+                if (self._keys | self._recording_codes).intersection(caps.get(EV_KEY, [])):
                     fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK)
                     fds.append(fd)
                     paths.append(path)
@@ -219,7 +225,12 @@ class EvdevPtt:
                 "llHHi", data[i : i + _EVENT_SIZE]
             )
             i += _EVENT_SIZE
-            if ev_type != EV_KEY or ev_code not in self._keys:
+            if ev_type != EV_KEY:
+                continue
+            if ev_code not in self._keys:
+                if (ev_value == 1 and ev_code in self._recording_codes
+                        and self._recording_key()):
+                    idle_add(self._on_key, ev_code, True)
                 continue
             sources = self._pressed_sources.setdefault(ev_code, set())
             if ev_value == 1:

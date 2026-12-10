@@ -8,14 +8,14 @@ from doubao_input.trigger.evdev_ptt import EvdevPtt
 class TriggerReader:
     def __init__(self, on_press, on_release, on_error=None, on_key=None,
                  key_codes=None, on_aux=None, on_aux_error=None,
-                 vibekey_enabled=False, shortcut=None, capturing=False):
+                 vibekey_enabled=False, shortcut=None, capturing=False, recording_key=None):
         backend = trigger_backend()
         if backend == "portal":
             self._keyboard = PortalTrigger(on_press, on_release, on_error=on_error,
                 on_key=on_key, key_codes=key_codes, shortcut=shortcut, capturing=capturing)
         else:
             self._keyboard = EvdevPtt(on_press, on_release, on_error=on_error,
-                                      on_key=on_key, key_codes=key_codes)
+                                      on_key=on_key, key_codes=key_codes, recording_key=recording_key)
         self._vibekey = (Au05Listener(on_aux or (lambda action, pressed: None),
                                      on_error=on_aux_error)
                          if vibekey_enabled else None)

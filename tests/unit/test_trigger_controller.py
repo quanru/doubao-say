@@ -218,7 +218,6 @@ class TriggerControllerTest(TestCase):
 
     def test_fn_recording_finishes_on_any_other_key_press(self):
         self.control.configure(replace(self.settings, doubao_key=464))
-        self.assertIn(30, self.readers[-1].callbacks["key_codes"])
         self.edge(464, True)
         self.edge(464, False)
         self.timers[-1][1]()
@@ -242,8 +241,15 @@ class TriggerControllerTest(TestCase):
         self.cancel.assert_called_once()
         self.stop.assert_not_called()
 
-    def test_non_fn_trigger_keeps_listening_only_to_its_shortcut(self):
-        self.assertNotIn(30, self.readers[-1].callbacks["key_codes"])
+    def test_ordinary_key_finishes_held_recording_once(self):
+        self.edge(100, True)
+        self.timers[-1][1]()
+        self.recording_active = True
+        self.edge(30, True)
+        self.edge(100, False)
+        self.edge(30, False)
+        self.stop.assert_called_once()
+        self.toggle.assert_not_called()
 
     def test_dedicated_record_button_uses_same_gesture(self):
         self.aux("record", True)

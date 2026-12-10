@@ -5,6 +5,22 @@ from doubao_input.trigger.evdev_ptt import EvdevPtt
 
 
 class EdgesTest(unittest.TestCase):
+    def test_recording_only_forwards_keyboard_down_edges(self):
+        callback = Mock()
+        active = False
+        listener = EvdevPtt(Mock(), Mock(), on_key=callback, key_codes={1, 39},
+                            recording_key=lambda: active)
+        def emit(code, value):
+            listener._dispatch(struct.pack("llHHi", 0, 0, 1, code, value),
+                               lambda fn, *args: fn(*args))
+        emit(30, 1)
+        active = True
+        emit(272, 1)  # Left mouse button
+        emit(30, 2)  # Autorepeat
+        emit(30, 0)
+        emit(30, 1)
+        callback.assert_called_once_with(30, True)
+
     def test_remapped_duplicate_edges(self):
         events = []
         listener = EvdevPtt(lambda: None, lambda: None,

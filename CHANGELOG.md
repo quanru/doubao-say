@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.10.0
+
+- On Linux with the evdev keyboard backend, press any keyboard key during dictation to finish recording and insert the transcript. Esc cancels. The finishing key also reaches the focused application, so Enter can submit a form.
+- Add soft scroll edges to input history and a setup guide link in Settings.
+
 ## 1.9.0
 
 - Add opt-in AIOC walkie-talkie input on macOS and Linux with automatic standby, reconnection and live transcription.
