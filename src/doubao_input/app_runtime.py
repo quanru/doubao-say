@@ -13,7 +13,7 @@ gi.require_version("Gtk", "4.0")
 from gi.repository import Gio, GLib, Gtk  # type: ignore
 
 from doubao_input.doubao.app_state import AppState, LoginStatus, RecordingState
-from doubao_input.doubao.audio_capture import AudioCapture
+from doubao_input.doubao.audio_capture import AudioCapture, StandbyMicrophone
 from doubao_input.inject.delivery import Delivery
 from doubao_input.inject.target import focused_target
 from doubao_input.result import RecentResult
@@ -25,7 +25,7 @@ from doubao_input.trigger.controller import TriggerController
 from doubao_input.setup_session import SetupSession
 from doubao_input.inject.worker import InputWorker
 from doubao_input.preferences import apply_preferences
-from doubao_input.settings import (Settings, canonical_shortcut,
+from doubao_input.settings import (Settings, config_dir, canonical_shortcut,
                                    key_codes_match, trigger_shortcut_display)
 from doubao_input.i18n import set_language, tr
 from doubao_input.ui.control_window import ControlWindow
@@ -63,7 +63,10 @@ class RuntimeMixin:
             self._tray.close()
             self._tray = None
         if self._tm:
-            self._tm.audio_capture.stop()
+            if isinstance(self._tm.audio_capture, StandbyMicrophone):
+                self._tm.audio_capture.close()
+            else:
+                self._tm.audio_capture.stop()
             self._tm.asr_client.disconnect()
         if self._setup_session:
             self._setup_session.dismiss()
@@ -96,8 +99,11 @@ class RuntimeMixin:
         # ---- TranscriptionManager (state machine) ----
         tm = self._new_transcription_manager()
         # Replace its audio_capture with our instance so we can wire RMS
-        self._audio_capture = AudioCapture(on_rms=self._on_audio_rms)
-        self._audio_capture.device = self.settings.microphone
+        if (config_dir() / "doubao-say" / "standby-microphone").is_file():
+            self._audio_capture = StandbyMicrophone(self.settings.microphone, self._on_audio_rms)
+        else:
+            self._audio_capture = AudioCapture(on_rms=self._on_audio_rms)
+            self._audio_capture.device = self.settings.microphone
         self._overlay.reduced_motion = self.settings.reduced_motion
         self._overlay.waveform_style = self.settings.waveform_style
         tm.audio_capture = self._audio_capture

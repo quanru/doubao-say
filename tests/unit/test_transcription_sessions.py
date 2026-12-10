@@ -23,6 +23,19 @@ class TranscriptionSessionTest(TestCase):
         manager._complete_transcription.assert_called_once()
         self.assertEqual(manager.app_state.transcription_text, "让我们测试一下语音输入的效果")
 
+    def test_connected_before_microphone_waits_for_first_audio(self):
+        manager = self.manager()
+        manager.app_state.login_status = LoginStatus.LOGGED_IN
+        manager.handle_toggle()
+        manager._on_asr_open()
+        self.assertEqual(manager.app_state.recording_state, RecordingState.STARTING)
+        capture = manager.audio_capture.start.call_args.kwargs["on_audio_data"]
+        with patch("doubao_input.doubao.transcription.GLib.idle_add",
+                   side_effect=lambda callback, *args: callback(*args)):
+            capture(b"first")
+        self.assertEqual(manager.app_state.recording_state, RecordingState.RECORDING)
+        manager.asr_client.send_audio.assert_called_once_with(b"first")
+
     def test_radio_audio_uses_existing_asr_without_opening_microphone(self):
         manager = self.manager()
         manager.app_state.login_status = LoginStatus.LOGGED_IN
