@@ -3,10 +3,13 @@ from threading import Event
 
 
 class Delivery:
-    def __init__(self, schedule, target, paste, enter, changed, worker, *, on_input=lambda text: None):
+    def __init__(self, schedule, target, paste, enter, changed, worker, *, on_input=lambda text: None,
+                 auto_enabled=lambda: False, paste_or_copy=None):
         self.schedule, self.target = schedule, target
         self.paste, self.enter, self.changed = paste, enter, changed
         self.on_input = on_input
+        self.auto_enabled = auto_enabled
+        self.paste_or_copy = paste_or_copy
         self.worker = worker
         self.busy = False
         self.want_enter = False
@@ -48,10 +51,13 @@ class Delivery:
         if token is None:
             return False
         self.want_enter = send_enter
+        automatic = self.auto_enabled()
 
         def paste():
             if token.is_set():
                 return "cancelled"
+            if automatic:
+                return self.paste_or_copy(text, target, token.is_set)
             if not target or self.target() != target:
                 return "target_changed"
             return "attempted" if self.paste(text, target, token.is_set) else "failed"

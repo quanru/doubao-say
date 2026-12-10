@@ -92,8 +92,10 @@ class RuntimeMixin:
         self._delivery = Delivery(GLib.timeout_add, focused_target,
             lambda text, target, cancelled: self._injector.inject(text, expected_target=target, cancelled=cancelled,
                 method=self.settings.input_method),
-            lambda target, cancelled: self._injector.send_enter(expected_target=target, cancelled=cancelled),
-            self._delivery_changed, InputWorker(GLib.idle_add), on_input=self._copy_after_input)
+            lambda target, cancelled: self._injector.send_enter(expected_target=target, cancelled=cancelled,
+                require_input=self.settings.input_method == "auto"),
+            self._delivery_changed, InputWorker(GLib.idle_add), on_input=self._copy_after_input,
+            auto_enabled=lambda: self.settings.input_method == "auto", paste_or_copy=self._injector.paste_or_copy)
         self._polisher = PolishManager(GLib.idle_add)
 
         # ---- TranscriptionManager (state machine) ----

@@ -255,7 +255,12 @@ for manual copying. Install `wmctrl` separately for X11 overlay stacking
 ### Text input method
 
 Settings → Input → **Text input method** defaults to **Clipboard paste**,
-including for existing installations. Clipboard paste replaces the current
+including for existing installations. **Automatic** checks the original window and
+Fcitx5 text-input focus immediately before pasting. Focus detection supports native Wayland
+windows on Hyprland and uses `wtype` for the paste shortcut. When the window changes or text focus is lost or unavailable, the full
+transcript stays on the clipboard for manual paste, and no Enter is sent.
+
+Clipboard paste replaces the current
 clipboard contents; clipboard managers may save the recognized text in history.
 CopyQ is not required. The app attempts to restore one original clipboard payload
 after paste if the clipboard still contains the dictation text; clipboard history
