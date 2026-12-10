@@ -154,9 +154,11 @@ class SettingsWindow:
         ])
         self.input_method.set_selected(INPUT_METHODS.index(settings.input_method))
         row(tr("Text input method", "文字输入方式"), self.input_method)
+        self.copy_after_input = row(tr("Copy text to clipboard after input", "输入后用本次文字覆盖剪贴板"),
+                                    Gtk.Switch(active=settings.copy_after_input))
         self.direct_hint = Gtk.Label(xalign=0, wrap=True, label=tr(
-            "Direct typing keeps the clipboard unchanged and requires wtype and a compatible Wayland desktop (tested on Hyprland). Long text takes longer. Newlines and tabs act as Enter and Tab keys and may submit messages or move focus. Failure keeps your text without falling back to paste; some characters may already have been typed.",
-            "直接输入不会改动剪贴板，需要安装 wtype 并使用兼容的 Wayland 桌面（已在 Hyprland 验证）。长文本输入较慢；换行和制表符相当于回车和 Tab，可能发送消息或切换焦点。失败时保留文字，不自动转为粘贴；可能已有部分文字输入。"))
+            "Direct typing requires wtype and a compatible Wayland desktop (tested on Hyprland). Long text takes longer. Newlines and tabs act as Enter and Tab keys and may submit messages or move focus. Failure keeps your text without falling back to paste; some characters may already have been typed.",
+            "直接输入需要安装 wtype 并使用兼容的 Wayland 桌面（已在 Hyprland 验证）。长文本输入较慢；换行和制表符相当于回车和 Tab，可能发送消息或切换焦点。失败时保留文字，不自动转为粘贴；可能已有部分文字输入。"))
         self.direct_hint.set_visible(settings.input_method == "direct")
         box.append(self.direct_hint)
         def use_key(key, modifiers=()):
@@ -308,6 +310,7 @@ class SettingsWindow:
         self.asr_key.connect("changed", self._queue_asr_key_save)
         self.autostart.connect("notify::active", self._changed)
         self.input_method.connect("notify::selected", self._changed)
+        self.copy_after_input.connect("notify::active", self._changed)
         self.enter.connect("notify::active", self._changed)
         self.vibekey.connect("notify::active", self._vibekey_changed)
         self.hold.connect("value-changed", self._changed)
@@ -347,6 +350,7 @@ class SettingsWindow:
             vibekey_counterclockwise_modifiers=self.vibekey_counterclockwise.applied_modifiers,
             vibekey_press_key=self.vibekey_press.applied_key,
             vibekey_press_modifiers=self.vibekey_press.applied_modifiers,
+            copy_after_input=self.copy_after_input.get_active(),
             input_method=INPUT_METHODS[self.input_method.get_selected()],
             autostart=self.autostart.get_active(),
             microphone=self.sources[self.microphone.get_selected()][0],
@@ -380,6 +384,7 @@ class SettingsWindow:
             self.vibekey_press.sync(
                 self._settings.vibekey_press_key,
                 self._settings.vibekey_press_modifiers)
+            self.copy_after_input.set_active(self._settings.copy_after_input)
             self.input_method.set_selected(INPUT_METHODS.index(self._settings.input_method))
             self.hold.set_value(self._settings.hold_ms)
             self.double.set_value(self._settings.double_ms)
