@@ -103,6 +103,10 @@ final class PolishCoordinator {
                 self.onPreview?(result ?? text, false)
             }
         }
+        if let spelling = ScreenContext.repeatedSpelling(text, candidates: candidates) {
+            request.completion?(spelling, nil)
+            return
+        }
         request.start(text: text, settings: settings, apiKey: key, screenContext: ScreenContext.select(candidates, for: text))
     }
     private func invalidateRequest() { generation = UUID(); client?.cancel(); client = nil }

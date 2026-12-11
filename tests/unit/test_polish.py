@@ -31,7 +31,7 @@ class StreamResponse(Response):
 class PolishTest(TestCase):
     def setUp(self):
         self.screen_context = self.enterContext(
-            patch("doubao_input.polish.read_screen_context", return_value=""))
+            patch("doubao_input.polish.read_screen_context", return_value=("", "")))
 
     def test_screen_context_ranks_and_bounds_references(self):
         from doubao_input.screen_context import select_context
@@ -43,8 +43,18 @@ class PolishTest(TestCase):
         self.assertEqual(len(result), 300)
         self.assertEqual(len(result.splitlines()), 3)
 
+    def test_existing_window_wording(self):
+        from doubao_input.screen_context import select_context
+        self.assertEqual(select_context("请打开 deep seek。", {"DeepSeek": 0}), "DeepSeek")
+        import shutil
+        if shutil.which("uconv"):
+            candidates = {"其他草稿": 3, "窝抡狗": 0}
+            self.assertEqual(select_context("涡轮狗。", candidates, include_spelling=True), ("", "窝抡狗。"))
+            candidates["涡轮狗"] = 0
+            self.assertEqual(select_context("涡轮狗。", candidates, include_spelling=True)[1], "")
+
     def test_manager_sends_screen_text_as_reference_data(self):
-        self.screen_context.return_value = "项目成员：沈栩宁"
+        self.screen_context.return_value = ("项目成员：沈栩宁", "")
         client = Mock()
         client.polish.return_value = "请联系沈栩宁。"
         manager = PolishManager(lambda callback: callback(), client)
@@ -90,9 +100,8 @@ class PolishTest(TestCase):
         messages = json.loads(call.call_args.args[0].data)["messages"]
         self.assertEqual(messages[1]["content"], raw)
         self.assertEqual(messages[0]["content"], DEFAULT_POLISH_PROMPT_ZH)
-        for prompt in (DEFAULT_POLISH_PROMPT_ZH, DEFAULT_POLISH_PROMPT_EN):
-            for pair in ("z/zh", "c/ch", "s/sh", "an/ang", "en/eng", "in/ing", "n/l", "f/h"):
-                self.assertIn(pair, prompt)
+        self.assertIn("根据整句的意思和动作顺序", DEFAULT_POLISH_PROMPT_ZH)
+        self.assertIn("Keep ambiguous wording", DEFAULT_POLISH_PROMPT_EN)
         self.assertIn("否定表达", DEFAULT_POLISH_PROMPT_ZH)
         self.assertIn("无法排除其他解释", DEFAULT_POLISH_PROMPT_ZH)
 
