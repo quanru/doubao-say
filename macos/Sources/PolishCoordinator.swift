@@ -21,13 +21,19 @@ final class PolishCoordinator {
     var onProgress: ((String) -> Void)?
     var isFinal: Bool { finalCompletion != nil }
 
+    private let captureContext: @Sendable (pid_t) -> [ScreenContext.Candidate]
+
+    init(captureContext: @escaping @Sendable (pid_t) -> [ScreenContext.Candidate] = { ScreenContext.capture(pid: $0) }) {
+        self.captureContext = captureContext
+    }
+
     func begin(settings: MacSettings, key: String) {
         cancel(); self.settings = settings; self.key = key
         guard settings.polishEnabled, !key.isEmpty, let pid = NSWorkspace.shared.frontmostApplication?.processIdentifier,
               pid != ProcessInfo.processInfo.processIdentifier else { return }
         let id = captureID
-        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-            let snapshot = ScreenContext.capture(pid: pid)
+        DispatchQueue.global(qos: .userInitiated).async { [weak self, captureContext] in
+            let snapshot = captureContext(pid)
             DispatchQueue.main.async { [weak self] in
                 guard let self, self.captureID == id else { return }
                 self.candidates = snapshot

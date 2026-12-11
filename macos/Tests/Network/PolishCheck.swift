@@ -40,7 +40,7 @@ struct PolishCheck {
             if sample == "success" { check(chunks > 0, "stream progress") }
             if sample == "slow" { check(Date().timeIntervalSince(started) < 5.6, "five-second deadline") }
         }
-        let coordinator = PolishCoordinator()
+        let coordinator = PolishCoordinator(captureContext: { _ in [] })
         var final: String?
         coordinator.begin(settings: settings, key: "fake-polish-key")
         coordinator.finish(text: "slow", completion: { text, _ in final = text })
