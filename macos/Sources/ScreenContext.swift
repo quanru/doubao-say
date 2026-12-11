@@ -89,6 +89,14 @@ enum ScreenContext {
 
     static func select(_ candidates: [Candidate], for transcript: String) -> String {
         var readings: [Character: String] = [:]
+        func fuzzy(_ syllable: String) -> String {
+            var result = syllable
+            if ["zh", "ch", "sh"].contains(where: { result.hasPrefix($0) }) {
+                result.remove(at: result.index(after: result.startIndex))
+            }
+            if ["ang", "eng", "ing"].contains(where: { result.hasSuffix($0) }) { result.removeLast() }
+            return result
+        }
         func terms(_ text: String) -> Set<String> {
             var result = Set<String>()
             var previous: Character?
@@ -109,7 +117,10 @@ enum ScreenContext {
                 }
                 if let p = previous {
                     result.insert(String(p) + String(c))
-                    if let a = readings[p], let b = readings[c] { result.insert("~" + a + "/" + b) }
+                    if let a = readings[p], let b = readings[c] {
+                        result.insert("~" + a + "/" + b)
+                        result.insert("~f:" + fuzzy(a) + "/" + fuzzy(b))
+                    }
                 }
                 previous = c
             }

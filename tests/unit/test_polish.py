@@ -53,6 +53,16 @@ class PolishTest(TestCase):
             candidates["涡轮狗"] = 0
             self.assertEqual(select_context("涡轮狗。", candidates, include_spelling=True)[1], "")
 
+    def test_fuzzy_pinyin_offers_context_without_forcing_an_edit(self):
+        from doubao_input.screen_context import select_context
+        import shutil
+        if not shutil.which("uconv"):
+            self.skipTest("ICU transliteration unavailable")
+        for heard, term in [("摘花", "栽花"), ("初步", "粗布"), ("诗人", "私人"),
+                            ("当号", "单号"), ("成列", "陈列"), ("京牌", "金牌")]:
+            with self.subTest(heard=heard):
+                self.assertEqual(select_context(heard, {term: 0}, include_spelling=True), (term, ""))
+
     def test_manager_sends_screen_text_as_reference_data(self):
         self.screen_context.return_value = ("项目成员：沈栩宁", "")
         client = Mock()

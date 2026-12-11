@@ -97,24 +97,35 @@ def select_context(transcript, candidates, *, include_spelling=False):
             if len(spellings) == 1:
                 return "", spellings[0] + utterance[2]
 
+    def fuzzy(syllable):
+        if syllable.startswith(("zh", "ch", "sh")):
+            syllable = syllable[0] + syllable[2:]
+        if syllable.endswith(("ang", "eng", "ing")):
+            syllable = syllable[:-1]
+        return syllable
+
+    fuzzy_sounds = {c: fuzzy(sound) for c, sound in sounds.items()}
+
     def terms(value):
         words = set(re.findall(r"[a-z0-9]{2,}", value.casefold()))
         for phrase in re.findall(r"[a-z0-9]+(?:[ -]+[a-z0-9]+)+", value.casefold()):
             tokens = re.split(r"[ -]+", phrase)
             words.update(a + b for a, b in zip(tokens, tokens[1:]))
         pairs = set()
+        fuzzy_pairs = set()
         for run in re.findall(r"[\u3400-\u9fff]+", value):
             for a, b in zip(run, run[1:]):
                 words.add(a + b)
                 if a in sounds and b in sounds:
                     pairs.add((sounds[a], sounds[b]))
-        return words, pairs
+                    fuzzy_pairs.add((fuzzy_sounds[a], fuzzy_sounds[b]))
+        return words, pairs, fuzzy_pairs
 
-    words, pairs = terms(transcript)
+    words, pairs, fuzzy_pairs = terms(transcript)
     ranked = []
     for line in lines:
-        literal, phonetic = terms(line)
-        score = 3 * len(words & literal) + len(pairs & phonetic) + candidates[line]
+        literal, phonetic, approximate = terms(line)
+        score = 3 * len(words & literal) + len(pairs & phonetic) + len(fuzzy_pairs & approximate) + candidates[line]
         if score:
             ranked.append((score, line))
     ranked.sort(key=lambda row: -row[0])
