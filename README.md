@@ -63,7 +63,7 @@ The interface follows the system language by default, preserving existing explic
 
 ## Install on Mac
 
-![Doubao Say native Mac setup](images/macos-setup-en.png)
+![Doubao Say native Mac setup](https://github.com/quanru/doubao-say/releases/download/v1.10.0/macos-setup-en.png)
 
 Requires macOS 13 or later. Download the DMG for your processor: [Apple Silicon (Feishu)](https://www.feishu.cn/file/SsxxbrRnzok2nwxu4BwcdarpnHh) or [Intel (Feishu)](https://www.feishu.cn/file/TG7nbOAJToQ16Mx62cqcFLl0nZd). Backup packages are on [GitHub Releases](https://github.com/quanru/doubao-say/releases); do not choose a Linux archive for Mac.
 
