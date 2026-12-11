@@ -58,11 +58,33 @@ enum ScreenContext {
                   value(node, kAXSubroleAttribute) as? String != kAXSecureTextFieldSubrole else { continue }
             add(value(node, kAXTitleAttribute) as? String)
             if role == kAXStaticTextRole { add(value(node, kAXValueAttribute) as? String) }
+            if !CFEqual(node, focus), [kAXTextFieldRole, kAXTextAreaRole, kAXComboBoxRole].contains(role),
+               let length = value(node, kAXNumberOfCharactersAttribute) as? Int, (1...150).contains(length) {
+                add(value(node, kAXValueAttribute) as? String)
+            }
             var children: CFArray?
             if AXUIElementCopyAttributeValues(node, kAXChildrenAttribute as CFString, 0, 32, &children) == .success,
                let list = children as? [AXUIElement] { queue.append(contentsOf: list.prefix(max(0, 160 - queue.count))) }
         }
         return candidates
+    }
+
+    static func repeatedSpelling(_ transcript: String, candidates: [Candidate]) -> String? {
+        let suffix = transcript.reversed().prefix { "。！？.!?…".contains($0) }.count
+        let spoken = String(transcript.dropLast(suffix))
+        let han = #"^[㐀-鿿]{2,6}$"#
+        guard spoken.range(of: han, options: .regularExpression) != nil else { return nil }
+        func readings(_ word: String) -> [String] {
+            word.compactMap { String($0).applyingTransform(.toLatin, reverse: false)?
+                .folding(options: .diacriticInsensitive, locale: nil) }
+        }
+        let wanted = readings(spoken)
+        guard wanted.count == spoken.count else { return nil }
+        let variants = Set(candidates.map { $0.text }.filter {
+            $0.count == spoken.count && $0.range(of: han, options: .regularExpression) != nil && readings($0) == wanted
+        })
+        guard variants.count == 1, let word = variants.first else { return nil }
+        return word + transcript.suffix(suffix)
     }
 
     static func select(_ candidates: [Candidate], for transcript: String) -> String {
@@ -90,6 +112,11 @@ enum ScreenContext {
                     if let a = readings[p], let b = readings[c] { result.insert("~" + a + "/" + b) }
                 }
                 previous = c
+            }
+            let lower = text.lowercased()
+            for run in lower.split(whereSeparator: { !($0.isASCII && ($0.isLetter || $0.isNumber || $0 == " " || $0 == "-")) }) {
+                let tokens = run.split { $0 == " " || $0 == "-" }
+                for (a, b) in zip(tokens, tokens.dropFirst()) { result.insert(String(a) + String(b)) }
             }
             return result
         }
