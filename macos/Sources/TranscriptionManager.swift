@@ -21,7 +21,7 @@ final class TranscriptionManager {
     private var radioDisplayOnly = false
     private let radioResultDuration: TimeInterval
     var canReceiveRadio: Bool {
-        state.recordingState == .idle && !state.inputPending && !state.evaluationBusy && !primed && (canRecord?() ?? true)
+        state.recordingState == .idle && !state.inputPending && !primed && (canRecord?() ?? true)
     }
     func startRadio(_ preRoll: Data, displayOnly: Bool) {
         guard canReceiveRadio else { return }
@@ -38,7 +38,7 @@ final class TranscriptionManager {
     private var session = UUID()
     private var target: InputTarget?
     private var updateSafeAfter: TimeInterval = 0
-    var canInstallUpdate: Bool { state.recordingState == .idle && !state.inputPending && !state.evaluationBusy && !primed && ProcessInfo.processInfo.systemUptime >= updateSafeAfter }
+    var canInstallUpdate: Bool { state.recordingState == .idle && !state.inputPending && !primed && ProcessInfo.processInfo.systemUptime >= updateSafeAfter }
     private var finalGate = FinalResultGate()
     private var quietTimer: DispatchWorkItem?
     private var timeout: DispatchWorkItem?
@@ -81,7 +81,7 @@ final class TranscriptionManager {
         defer { hotkey.setEscapeHandlingEnabled(state.recordingState != .idle || state.inputPending || overlay.isVisible, recording: state.isRecording,
                                                interceptKeys: !radioSession && (state.recordingState != .idle || state.inputPending)) }
         if state.recordingState == .polishing { polisher.useOriginal(); return }
-        guard state.recordingState == .idle, !state.inputPending, !state.evaluationBusy, canRecord?() ?? true else { return }
+        guard state.recordingState == .idle, !state.inputPending, canRecord?() ?? true else { return }
         settings = SettingsStore.shared.value
         radioSession = externalAudio != nil
         radioDisplayOnly = radioSession && displayOnly
@@ -296,7 +296,7 @@ final class TranscriptionManager {
         hotkey.setEscapeHandlingEnabled(true)
     }
     func finishWithEnter() {
-        guard !state.evaluationBusy, !state.inputPending else { return }
+        guard !state.inputPending else { return }
         if state.recordingState == .polishing { sendEnter = true; polisher.useOriginal() }
         else if state.isRecording { sendEnter = true; stopRecording() }
         else if state.recordingState == .stopping { sendEnter = true }
@@ -312,7 +312,7 @@ final class TranscriptionManager {
         if state.recordingState == .idle { testMode = false }
     }
     func retryLast() {
-        guard state.recordingState == .idle, !state.inputPending, !state.evaluationBusy, !state.lastTranscript.isEmpty else { return }
+        guard state.recordingState == .idle, !state.inputPending, !state.lastTranscript.isEmpty else { return }
         updateSafeAfter = ProcessInfo.processInfo.systemUptime + 4.5
         let token = session, text = state.lastTranscript
         state.inputPending = true
@@ -365,7 +365,7 @@ final class TranscriptionManager {
         try audio.startCapture(deviceID: SettingsStore.shared.value.microphoneID)
     }
     private func prime() {
-        guard state.recordingState == .idle, !state.inputPending, !state.evaluationBusy, !primed, canRecord?() ?? true,
+        guard state.recordingState == .idle, !state.inputPending, !primed, canRecord?() ?? true,
               AVCaptureDevice.authorizationStatus(for: .audio) == .authorized else { return }
         delivery.cancel(); session = UUID()
         captureTarget(); primedAudio.removeAll(); primed = true

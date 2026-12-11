@@ -33,7 +33,6 @@ dependencies = [
 
 [project.scripts]
 doubao-say = "doubao_input.__main__:main"
-doubao-say-eval = "doubao_input.speech_eval:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]

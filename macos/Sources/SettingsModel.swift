@@ -50,8 +50,6 @@ final class SettingsModel: ObservableObject {
     var shortcutReady: (() -> Bool)?
     var onFinishSetup: (() -> Void)?
     var checkUpdates: (() -> Void)?
-    var canEvaluate: (() -> Bool)?
-    var cancelEvaluation: (() -> Void)?
     var cancelUpdate: (() -> Void)?
     var installUpdate: (() -> Void)?
     var releaseNotes: (() -> Void)?
@@ -104,7 +102,7 @@ final class SettingsModel: ObservableObject {
     }
     @discardableResult func saveIfNeeded() -> Bool { (!hasPendingAutosave || save()) && (flushPersonal?() ?? true) }
     func closeEditor() {
-        cancelEvaluation?(); stopTests(); cancelCapture?(); capturing = false
+        stopTests(); cancelCapture?(); capturing = false
         if saveIfNeeded() {
             suppressAutosave = true
             recognitionKey = ""; polishKey = ""; savedRecognitionKey = ""; savedPolishKey = ""
@@ -184,7 +182,7 @@ final class SettingsModel: ObservableObject {
         setupStep = step; feedback = ""
     }
     @discardableResult func selectMicrophone(_ id: String) -> Bool {
-        guard !setupBusy, !state.evaluationBusy, !state.inputPending,
+        guard !setupBusy, !state.inputPending,
               id.isEmpty || microphoneInputs().contains(where: { $0.id == id }), saveIfNeeded() else { return false }
         guard draft.microphoneID != id else { return true }
         let previous = draft.microphoneID
@@ -254,7 +252,7 @@ final class SettingsModel: ObservableObject {
         client.start(text: "周三上线，不对，周四上线。", settings: draft, apiKey: key)
     }
     func clearKey(_ account: String) {
-        guard !testing, !state.evaluationBusy, state.recordingState == .idle else { return }
+        guard !testing, state.recordingState == .idle else { return }
         do {
             try SecretStore.clear(account)
             if account == "polish-api-key" { savedPolishKey = ""; polishKey = ""; polishKeySaved = false }
@@ -287,7 +285,7 @@ final class SettingsModel: ObservableObject {
     }
     func checkMicrophone() {
         guard saveIfNeeded() else { return }
-        guard !testing, !state.evaluationBusy, state.recordingState == .idle else { return }
+        guard !testing, state.recordingState == .idle else { return }
         guard AVCaptureDevice.authorizationStatus(for: .audio) == .authorized else {
             AVCaptureDevice.requestAccess(for: .audio) { _ in }
             feedback = L("Allow microphone access, then retry.", "允许麦克风访问后，请重试。"); return

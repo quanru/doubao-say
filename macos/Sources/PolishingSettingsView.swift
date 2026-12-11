@@ -15,7 +15,7 @@ struct PolishingSettingsView: View {
                 }.pickerStyle(.radioGroup).disabled(model.testing || model.state.recordingState != .idle)
                 if model.draft.polishProvider == "chatgpt" {
                     ChatGPTSettingsView(connection: connection, model: $model.draft.polishChatGPTModel,
-                                        disabled: model.testing || model.state.recordingState != .idle || model.state.evaluationBusy)
+                                        disabled: model.testing || model.state.recordingState != .idle)
                 } else {
                     Text(L("API endpoint", "接口地址")).font(.headline)
                     TextField("Base URL", text: $model.draft.polishBaseURL)

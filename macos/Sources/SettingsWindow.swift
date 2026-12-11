@@ -18,7 +18,6 @@ struct SettingsView: View {
         ("result", L("Recent text", "最近文字"), "text.alignleft"),
         ("vocabulary", L("Personal vocabulary", "个人词汇"), "character.book.closed"),
         ("history", L("Input history", "输入历史"), "clock"),
-        ("speech-evaluation", L("Speech evaluation", "语音评测"), "chart.bar"),
         ("updates", L("Updates", "软件更新"), "arrow.triangle.2.circlepath") ] }
     private var pageTitle: String { pages.first { $0.0 == model.selectedTab }?.1 ?? L("Settings", "设置") }
     var body: some View {
@@ -111,7 +110,6 @@ struct SettingsView: View {
         case "result": result
         case "vocabulary": PersonalVocabularyView(settingsModel: model)
         case "history": InputHistoryView(state: state)
-        case "speech-evaluation": SpeechEvaluationView(state: state, settingsModel: model, canStart: { !model.testing && !model.capturing && (model.canEvaluate?() ?? true) })
         case "updates": updatePage
         default: setup
         }
@@ -317,7 +315,7 @@ struct SettingsView: View {
                 if !model.draft.microphoneID.isEmpty && !model.microphones.contains(where: { $0.id == model.draft.microphoneID }) {
                     Text(L("Saved device disconnected · automatic fallback", "所选设备已断开 · 自动回退")).tag(model.draft.microphoneID)
                 }
-            }.disabled(model.setupBusy || state.evaluationBusy || state.inputPending)
+            }.disabled(model.setupBusy || state.inputPending)
             Text(model.microphoneStatus).font(.caption).foregroundColor(.secondary)
         }
     }
@@ -356,7 +354,7 @@ struct SettingsView: View {
             PaddedTextEditor(text: $state.lastTranscript)
             HStack {
                 Button(L("Copy", "复制")) { PasteHelper.copyOnly(state.lastTranscript) }.disabled(state.lastTranscript.isEmpty)
-                Button(L("Retry in 3 seconds", "三秒后重试")) { model.retry?() }.disabled(state.lastTranscript.isEmpty || state.recordingState != .idle || state.inputPending || state.evaluationBusy)
+                Button(L("Retry in 3 seconds", "三秒后重试")) { model.retry?() }.disabled(state.lastTranscript.isEmpty || state.recordingState != .idle || state.inputPending)
                 Button(L("Clear", "清除")) { model.clear?() }
             }
         }.padding(16)

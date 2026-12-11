@@ -203,8 +203,7 @@ from the Python client or any other product into that check.
 
 `tests.unit.test_personal_corrections` verifies explicit confirmation, immutable
 history, database rollback, expiry, memory deletion, contextual boundaries and
-hotword wire limits. `tests.unit.test_speech_eval` verifies failed/missing samples,
-negative cases, private offline reports and reference isolation. These tests use
+hotword wire limits. These tests use
 synthetic data and do not access live services or record audio.
 
 Linux CI runs `tests/manual/personal_ui.py` under isolated Xvfb, exercises the real
@@ -212,13 +211,10 @@ GTK preview/cancel/confirm/forget controls, and retains synthetic screenshots.
 `macos/Tests/Settings/PersonalUICheck.swift` is a native fixture; compile it with all
 app sources except DoubaoSayApp.swift, wrap it in a unique
 `md.lifeos.doubao-say.update-verify.<uuid>` bundle, and run with a process timeout.
-PERSONAL_PAGE selects vocabulary, history, editor, cancel, confirmed, memory,
-selection, evaluation or evaluation-results. Selection verifies the native text
-selection callback and correction of the second occurrence; evaluation uses local
-synthetic PCM and results without microphone access or paid services.
+PERSONAL_PAGE selects vocabulary, history, editor, cancel, confirmed, memory or
+selection. Selection verifies the native text
+selection callback and correction of the second occurrence.
 It activates the real sheet's Return/Escape shortcuts and checks persisted state.
-Live microphone/ASR quality is separate; use the opt-in
-[personal speech evaluation tool](../packaging/SPEECH_EVAL.md) with real recordings.
 
 ## Short AIOC input trace
 

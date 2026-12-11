@@ -133,7 +133,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         if state.loginStatus == .loggedIn { add(L("Sign out", "退出登录"), #selector(logout)) }
         add(L("Copy last result", "复制最近结果"), #selector(copyLast)).isEnabled = !state.lastTranscript.isEmpty
-        add(L("Retry input in 3 seconds", "三秒后重试输入"), #selector(retryLast)).isEnabled = !state.lastTranscript.isEmpty && state.recordingState == .idle && !state.inputPending && !state.evaluationBusy
+        add(L("Retry input in 3 seconds", "三秒后重试输入"), #selector(retryLast)).isEnabled = !state.lastTranscript.isEmpty && state.recordingState == .idle && !state.inputPending
         add(L("Clear recent text", "清除最近文字"), #selector(clearLast)).isEnabled = !state.lastTranscript.isEmpty
         add(L("Cancel input", "取消输入"), #selector(cancelRecording)).isEnabled = state.recordingState != .idle || state.inputPending
         let paste = add(L("Automatically paste", "自动粘贴"), #selector(togglePaste))
@@ -293,7 +293,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             self?.settingsWindow.updateTitle()
             self?.rebuildMenu()
         }
-        model.canEvaluate = { [weak self] in self?.transcription.canInstallUpdate ?? false }
         transcription.canRecord = { [weak model] in !(model?.testing ?? false) && !(model?.capturing ?? false) }
         model.cancelCapture = { [weak self] in self?.hotkey.cancelCapture() }
         model.apply = { [weak self] settings, recognitionKey, polishKey in
@@ -392,7 +391,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         Other keys finish voice input; the key itself is blocked. Escape also dismisses kept text or cancels retry. Maximum recording: 60 seconds.
         If the input target changes, use Copy last result from this menu.
         Dictation audio is sent to your selected service without saving local audio files.
-        Speech evaluation recordings are saved locally until you delete them; running a comparison uploads them.
         Settings includes recognition services, polishing, microphones, shortcuts and input recovery.
         Polishing sends text to your configured endpoint, with a five-second limit.
         """, """
@@ -403,7 +401,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         其他按键结束并上屏，按键本身被拦截。Esc 也可关闭保留文字或取消重试。单次最多录音 60 秒。
         输入目标变化时，请从菜单复制最近结果。
         普通听写音频发送至所选识别服务，不保存本地录音文件。
-        语音评测录音会保存在本机，直到手动删除；开始对比时才上传。
         可在设置中配置识别服务、润色、麦克风、快捷键和输入恢复。
         润色将文字发送至你配置的接口，最多等待五秒。
         """)

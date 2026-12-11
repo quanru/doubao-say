@@ -64,8 +64,6 @@ class VoiceMixin:
         if getattr(self, "_polish_mode", None) == "final" and self._polisher.busy:
             self._cancel_polish(use_original=True)
             return
-        if getattr(self, "_personal_window", None) and self._personal_window.evaluation and self._personal_window.evaluation.active:
-            return
         if self._mic_test_running or self._triggers.capturing or self._recovery_timer:
             return
         if self.app_state.recording_state == RecordingState.IDLE and not self._paste_pending:
@@ -84,8 +82,7 @@ class VoiceMixin:
     def _voice_prime(self):
         if (not self._overlay.error_visible and not self._mic_test_running and not self._triggers.capturing
                 and not self._recovery_timer and not self._paste_pending
-                and getattr(self, "_polish_mode", None) != "final"
-                and not (getattr(self, "_personal_window", None) and self._personal_window.evaluation and self._personal_window.evaluation.active)):
+                and getattr(self, "_polish_mode", None) != "final"):
             self._retry_saved_recognition()
             self._tm.prime_recording()
 
@@ -100,8 +97,6 @@ class VoiceMixin:
 
     def _voice_toggle(self):
         if self._overlay.error_visible:
-            return
-        if getattr(self, "_personal_window", None) and self._personal_window.evaluation and self._personal_window.evaluation.active:
             return
         if getattr(self, "_polish_mode", None) == "final" and self._polisher.busy:
             self._cancel_polish(use_original=True)
@@ -126,8 +121,6 @@ class VoiceMixin:
 
     def _voice_enter(self):
         if self._overlay.error_visible:
-            return
-        if getattr(self, "_personal_window", None) and self._personal_window.evaluation and self._personal_window.evaluation.active:
             return
         if self._mic_test_running or self._triggers.capturing or self._recovery_timer:
             return
@@ -405,8 +398,6 @@ class VoiceMixin:
     def _cancel_input(self):
         self._discard_pending_radio()
         self._radio_owned = False
-        if getattr(self, "_personal_window", None) and self._personal_window.evaluation:
-            self._personal_window.evaluation.cancel()
         self._enter_after_paste = False
         if self._triggers:
             self._triggers.cancel_gesture()
@@ -424,7 +415,7 @@ class VoiceMixin:
 
 
     def _busy(self):
-        return (bool(getattr(self, "_asr_probe", None)) or bool(getattr(self, "_personal_window", None) and self._personal_window.evaluation and self._personal_window.evaluation.active) or self.app_state.recording_state != RecordingState.IDLE or self._mic_test_running
+        return (bool(getattr(self, "_asr_probe", None)) or self.app_state.recording_state != RecordingState.IDLE or self._mic_test_running
                 or self._paste_pending or (self._triggers is not None and self._triggers.capturing)
                 or self._recovery_timer is not None
                 or bool(self._polisher and self._polisher.busy))

@@ -9,7 +9,7 @@ group membership and `/dev/uinput` permissions before installation.
 
 Recordings are sent to the selected provider for recognition; the microphone-only
 check stays local. Volcengine API usage and data handling follow the user's
-account and provider terms. Daily dictation does not retain recordings on disk. The opt-in speech evaluation page stores local recordings until you delete the samples; starting comparison explicitly uploads them to official ASR. Reference transcripts and labels are used only for scoring. Optional local input history
+account and provider terms. Daily dictation does not retain recordings on disk. Optional local input history
 retains original and final text for a rolling 30 days; it can be disabled or cleared. The clipboard and target application may retain text. Older development
 logs can contain transcript excerpts: never attach them without review.
 
@@ -26,11 +26,6 @@ contexts. These are reference data, not model training. Correction memory is loc
 and persists until you forget entries; clearing the rolling history does not
 delete it. AI frequency organization sends only candidate terms and counts, not
 full history or correction contexts.
-
-The opt-in speech evaluation CLI uploads only recordings listed explicitly in
-its replay manifest. Offline scoring does not access recognition services. Local
-owner-only reports include private transcripts and hotwords; do not publish them.
-The tool never records the microphone or automatically learns reference texts.
 
 The application checks the fixed public GitHub release manifest, with the Releases
 API as a fallback, at most once
