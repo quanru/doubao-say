@@ -380,12 +380,6 @@ AI organization sends candidate terms and counts
 to the configured polishing service, not the full history. Review and select
 suggestions before adding. Data is local to each device; there is no cross-device sync.
 
-For repeatable comparisons on the same recordings, use the opt-in
-[personal speech evaluation CLI](packaging/SPEECH_EVAL.md). It separately scores
-raw ASR, hotword ASR and optional polishing, including negative examples where
-Midjourney is correct. Offline scoring supports manually collected competitor
-outputs. No personal-accent improvement is claimed without actual recordings.
-
 Automatic paste requires a known, unchanged Hyprland or native X11 window.
 On X11, missing window metadata, a closed window or the app's own window prevents
 paste. Unsupported desktops or unknown targets retain the result for manual copying.
@@ -400,12 +394,7 @@ Key recording accepts ordinary keyboard keys and modifier combinations. The left
 and right variants of Ctrl, Shift, Alt and Meta are treated as the same key.
 Automatic detection of every desktop shortcut conflict is not supported.
 
-The **Speech evaluation** page in Mac Settings and Linux Vocabulary & history
-records local samples and compares the same audio with raw ASR, hotwords, and
-optional polishing. References are only used for scoring. Comparison explicitly
-uploads audio to your paid official ASR; drafts save automatically and recordings
-remain until deleted. Input history also shows stop-to-ASR, polishing, input and
-total waiting times, separately from recording duration and replay timing.
+Input history shows recognition, polishing, delivery and total wait times after recording stops.
 
 ## Privacy and limitations
 

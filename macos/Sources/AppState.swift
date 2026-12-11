@@ -19,7 +19,6 @@ enum RecordingState {
 class AppState: ObservableObject {
     static let shared = AppState()
 
-    @Published var evaluationBusy = false
     @Published var inputPending = false
     @Published var inputDiagnostic = "No input attempt"
     @Published var updateVersion = ""
