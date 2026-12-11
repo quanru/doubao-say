@@ -16,6 +16,14 @@ final class ScreenContextTests: XCTestCase {
         XCTAssertEqual(ScreenContext.select([("DeepSeek", 0)], for: "请打开 deep seek。"), "DeepSeek")
     }
 
+    func testFuzzyPinyinOffersContextWithoutForcingAnEdit() {
+        for (heard, term) in [("摘花","栽花"), ("初步","粗布"), ("诗人","私人"),
+                             ("当号","单号"), ("成列","陈列"), ("京牌","金牌")] {
+            XCTAssertEqual(ScreenContext.select([(term, 0)], for: heard), term)
+            XCTAssertNil(ScreenContext.repeatedSpelling(heard, candidates: [(term, 0)]))
+        }
+    }
+
     func testSelectionBudget() {
         let lines = (1...5).map { ("项目" + String(repeating: "文", count: 120) + String($0), 1) }
         let result = ScreenContext.select(lines, for: "项目")
