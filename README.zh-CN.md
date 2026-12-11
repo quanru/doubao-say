@@ -30,7 +30,7 @@ Vibekey（AU05）控制普通麦克风听写；对讲机（AIOC）作为独立�
 
 ## Mac 安装和首次使用
 
-![豆包说 Mac 原生客户端的使用准备页面](images/macos-setup-zh.png)
+![豆包说 Mac 原生客户端的使用准备页面](https://github.com/quanru/doubao-say/releases/download/v1.10.0/macos-setup-zh.png)
 
 要求 macOS 13 或更新版本。下载适合芯片的 DMG：[Apple Silicon（飞书）](https://www.feishu.cn/file/SsxxbrRnzok2nwxu4BwcdarpnHh)／[Intel（飞书）](https://www.feishu.cn/file/TG7nbOAJToQ16Mx62cqcFLl0nZd)；备用安装包见 [GitHub Releases](https://github.com/quanru/doubao-say/releases)，不要选择 Linux 压缩包。
 
