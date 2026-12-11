@@ -82,7 +82,7 @@ def select_context(transcript, candidates, *, include_spelling=False):
     if han and lines:
         try:
             result = subprocess.run(["uconv", "-x", "Han-Latin; Latin-ASCII; Lower"],
-                input="\n".join(han), capture_output=True, text=True, timeout=0.1)
+                input="\n".join(han), capture_output=True, text=True, timeout=1)
             if result.returncode == 0:
                 sounds = dict(zip(han, result.stdout.splitlines()))
         except (OSError, subprocess.TimeoutExpired):

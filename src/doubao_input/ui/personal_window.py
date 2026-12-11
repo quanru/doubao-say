@@ -12,7 +12,7 @@ from doubao_input.ui.style import apply_window_style
 
 
 class PersonalWindow:
-    def __init__(self, store, settings, api_key, recent, retry, can_record=lambda: True):
+    def __init__(self, store, settings, api_key, recent, retry):
         self.store, self.settings, self.api_key = store, settings, api_key
         self.recent, self.retry = recent, retry
         self.window = None
@@ -24,8 +24,6 @@ class PersonalWindow:
         self.candidates = []
         self.choices = []
         self.correction_window = None
-        self.can_record = can_record
-        self.evaluation = None
 
     def label(self, text):
         return Gtk.Label(label=text, xalign=0, wrap=True)
@@ -130,9 +128,6 @@ class PersonalWindow:
         scroll.set_child(self.history_box)
         history.append(scroll)
         self.button(history, tr("Load more", "加载更多"), self.more)
-        from doubao_input.ui.speech_evaluation import SpeechEvaluationPage
-        evaluation = self.page(notebook, tr("Speech evaluation", "语音评测"), scroll=True)
-        self.evaluation = SpeechEvaluationPage(evaluation, self.store, self.settings, self.api_key, self.can_record)
         self.feedback = self.label("")
         self.feedback.set_margin_start(16); self.feedback.set_margin_end(16); self.feedback.set_margin_bottom(12)
         outer.append(self.feedback)
@@ -384,8 +379,6 @@ class PersonalWindow:
             self.refresh(); self.render_candidates()
 
     def close(self, *_):
-        if self.evaluation:
-            self.evaluation.cancel()
         if self.correction_window:
             self.correction_window.close()
         self.flush(); self.generation += 1; self.busy = False; self.ai_button.set_sensitive(True)
