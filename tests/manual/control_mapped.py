@@ -1,4 +1,4 @@
-"""Real mapped GTK layout acceptance with polishing enabled; no user data used."""
+"""Real mapped GTK setup layout acceptance; no user data used."""
 import json
 import os
 from pathlib import Path
@@ -10,7 +10,6 @@ from gi.repository import GLib, Gtk
 
 from doubao_input.doubao.app_state import AppState
 from doubao_input.i18n import set_language
-from doubao_input.settings import Settings
 from doubao_input.ui.control_window import ControlWindow
 from doubao_input.ui.setup_actions import SetupActions
 
@@ -28,8 +27,7 @@ def run_language():
         loop.quit()
         return False
     set_language(language)
-    actions = SetupActions(lambda: None, lambda: None, lambda: None, lambda: False,
-        polish_settings=lambda: Settings(polish_enabled=True))
+    actions = SetupActions(lambda: None, lambda: None, lambda: None, lambda: False)
     control = ControlWindow(AppState(), lambda: None, lambda: None, lambda: None, actions=actions)
     control.show()
     pages = iter(control._pages)
@@ -38,7 +36,7 @@ def run_language():
         try:
             window = control.window
             root = window.get_child()
-            assert root.get_width() + 56 <= window.get_width() + 1, (
+            assert root.get_width() + 32 <= window.get_width() + 1, (
                 language, root.get_width(), window.get_width())
             for widget in (control._back_button, control._step_label,
                            control._next_button):
@@ -57,7 +55,7 @@ def run_language():
             if page is not None:
                 control._stack.set_visible_child_name(page)
                 return True
-            print(f"PASS: mapped {language} all pages, enabled polishing, width {window.get_width()}")
+            print(f"PASS: mapped {language} all setup pages, width {window.get_width()}")
         except Exception as error:
             failed.append(repr(error))
         control.destroy()

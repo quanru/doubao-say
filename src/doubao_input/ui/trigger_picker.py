@@ -2,6 +2,7 @@
 from gi.repository import GLib, Gtk
 
 from doubao_input.i18n import tr
+from doubao_input.ui.style import feedback_label
 from doubao_input.settings import (KEY_CHOICES, canonical_shortcut, is_trigger_key,
                                    trigger_shortcut_display)
 
@@ -30,20 +31,19 @@ class TriggerPicker(Gtk.Box):
         self.entries = []
         self.keys = []
 
-        self.current = Gtk.Label(xalign=0, wrap=True)
-        self.append(self.current)
-        if not compact:
-            self.append(Gtk.Label(xalign=0, wrap=True, label=tr(
-                "Choose one trigger below. Presets take effect immediately. To use a key combination, choose Record a shortcut; the recorded shortcut completely replaces the current trigger.",
-                "请在下方选择一个触发快捷键。预设项会立即生效；如需组合键，请选择“录制快捷键”，录制结果会完整替换当前快捷键。")))
+        line = Gtk.Box(spacing=12)
+        self.current = Gtk.Label(xalign=0, wrap=True, hexpand=True)
         self.choice = Gtk.DropDown.new_from_strings([""])
         self.choice.set_tooltip_text(title or tr("Active dictation trigger", "当前听写快捷键"))
-        self.append(self.choice)
+        self.current.set_mnemonic_widget(self.choice)
+        line.append(self.current)
+        line.append(self.choice)
+        self.append(line)
         self.capture_field = Gtk.Entry(editable=False, can_focus=False)
         self.capture_field.set_placeholder_text(tr("Press your shortcut…", "请按下快捷键…"))
         self.capture_field.set_visible(False)
         self.append(self.capture_field)
-        self.status = Gtk.Label(xalign=0, wrap=True)
+        self.status = feedback_label()
         self.append(self.status)
         self._rebuild_options()
         self.choice.connect("notify::selected", self._selection_changed)
@@ -175,8 +175,8 @@ class TriggerPicker(Gtk.Box):
         self.capture_field.set_text("")
         self.capture_field.set_visible(True)
         self.status.set_text(tr(
-            "Recording: hold any modifiers, press the final key, then release all keys within 8 seconds. Esc cancels. Dictation is paused.",
-            "正在录制：8 秒内按住修饰键、按下主键，再松开所有按键。Esc 取消，听写已暂停。"))
+            "Dictation paused. Press and release the shortcut within 8 seconds. Esc cancels.",
+            "听写已暂停。请在 8 秒内按下并松开快捷键，按 Esc 取消。"))
         try:
             self._capture(self.captured, self.capture_preview)
         except (ValueError, OSError) as error:
@@ -200,8 +200,8 @@ class TriggerPicker(Gtk.Box):
         else:
             self._queue_rebuild()
             self.status.set_text(tr(
-                "No shortcut was detected within 8 seconds. The active trigger is unchanged; choose Record a shortcut to retry.",
-                "8 秒内未检测到快捷键，当前快捷键保持不变；请选择“录制快捷键”重试。"))
+                "Recording timed out. The shortcut is unchanged.",
+                "录制超时，快捷键未更改。"))
 
     def capture_preview(self, shortcut):
         """Show the accumulated chord as each physical key is pressed."""
@@ -218,5 +218,5 @@ class TriggerPicker(Gtk.Box):
             self.choice.set_sensitive(True)
             self.capture_field.set_visible(False)
             self._queue_rebuild()
-            self.status.set_text(tr("Recording cancelled; active trigger unchanged.",
-                                    "已取消录制，当前快捷键保持不变。"))
+            self.status.set_text(tr("Recording cancelled. Shortcut unchanged.",
+                                    "已取消，快捷键未更改。"))

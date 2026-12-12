@@ -90,7 +90,9 @@ class DirectInputTest(TestCase):
 
 
 class ClipboardDefaultTest(TestCase):
-    def test_existing_callers_still_use_clipboard(self):
+    @patch.object(Injector, "_current_clipboard_text", return_value="你好")
+    @patch.object(Injector, "_snapshot_clipboard", return_value=None)
+    def test_existing_callers_still_use_clipboard(self, snapshot, current):
         injector = Injector()
         with patch.object(injector, '_copy_to_clipboard', return_value=True) as copy, \
              patch.object(injector, '_simulate_paste', return_value=True) as paste, \

@@ -18,6 +18,20 @@ under `artifacts/verification/<task>/<round>/` (ignored by Git). Supplement visu
 evidence with behavior assertions; document missing evidence and checks that were
 not run. See [CONTRIBUTING.md](../CONTRIBUTING.md) for bounded desktop execution.
 
+## Settings and feedback
+
+Run the following synthetic GTK checks inside a private Xvfb display with
+temporary HOME and XDG directories. They use no audio hardware or account.
+
+```sh
+PYTHONPATH=src:. GTK_A11Y=none dbus-run-session -- .venv/bin/python tests/manual/preferences_ui.py
+PYTHONPATH=src:. GTK_A11Y=none dbus-run-session -- .venv/bin/python tests/manual/control_layout.py
+PYTHONPATH=src:. GTK_A11Y=none dbus-run-session -- .venv/bin/python tests/manual/polish_overlay.py
+```
+
+The checks cover both languages, compact navigation, switching pages while
+device discovery is pending, invalid drafts on close and overlay cleanup.
+
 ## Midscene desktop E2E
 
 The maintained Midscene suite lives in [`e2e/`](e2e/README.md), using
@@ -227,3 +241,18 @@ and does not open another microphone or send extra recognition requests. Remove 
 marker to stop early; an expired marker does not restart tracing after app relaunch.
 Use the timestamps to distinguish missing audio, a missed onset and busy routing.
 No trace or synthetic test establishes physical PTT state.
+
+## Dictation regression cases
+
+Python and Swift tests use the same synthetic cases in `tests/fixtures/dictation.json`.
+The local checks compare window hints. Linux needs ICU's `uconv` for phonetic
+cases. To evaluate actual polishing separately, save a JSON object mapping every
+case ID to a generated string. Run `python3 scripts/score-dictation.py results.json`
+to report exact correction and unwanted-edit rates. The scorer runs offline.
+Do not include real dictation, accounts or window text in this file.
+
+For performance comparisons use the same device, session backend, recognition
+service and model. Record sample counts and P95 separately for original, cached
+and ordinary polished output. Initial experimental targets are 100 ms to first
+audio, 500 ms to first text, 800 ms after stop without polishing or with a cached
+result, and 2 s for ordinary polishing. These are targets pending device tests.

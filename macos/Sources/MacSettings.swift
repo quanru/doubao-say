@@ -40,6 +40,19 @@ struct MacSettings: Codable, Equatable {
     var reducedMotion = false
     var autostart = false
     var polishEnabled = false
+    var screenContextEnabled = false
+    var appRulesEnabled = false
+    var appRules = """
+    com.apple.Terminal=terminal
+    com.googlecode.iterm2=terminal
+    com.mitchellh.ghostty=terminal
+    com.microsoft.VSCode=code
+    com.apple.dt.Xcode=code
+    com.tencent.xinWeChat=chat
+    com.electron.lark=chat
+    com.apple.mail=mail
+    md.obsidian=markdown
+    """
     var polishProvider = "api"
     var polishChatGPTModel = ""
     var polishBaseURL = "https://api.openai.com/v1"
@@ -61,6 +74,7 @@ struct MacSettings: Codable, Equatable {
     func validate() throws {
         guard aiocDeviceID.count <= 256, !aiocDeviceID.contains(where: { $0.isNewline || $0 == "\0" }),
               aiocThreshold.isFinite, (0.001...0.2).contains(aiocThreshold) else { throw SettingsError.invalid }
+        _ = try ApplicationRule.parse(appRules)
         guard version == 1, ["api", "chatgpt"].contains(polishProvider), polishChatGPTModel.count <= 256,
               !polishChatGPTModel.contains(where: { $0.isNewline || $0 == "\0" }),
               (200...1500).contains(holdMilliseconds), (150...600).contains(doubleMilliseconds),
@@ -101,5 +115,43 @@ final class SettingsStore {
         let data = try JSONEncoder().encode(next)
         defaults.set(data, forKey: "macSettings")
         value = next
+    }
+}
+
+struct ApplicationRule {
+    let style: String
+    let terms: [String]
+    static let instructions = [
+        "default": "",
+        "terminal": "Preserve literal commands, paths, flags, quoting and symbols. Never add a newline or punctuation.",
+        "code": "Preserve identifiers, file paths, symbols, case and English technical terms exactly.",
+        "chat": "Keep the speaker's conversational tone. Make only light edits.",
+        "mail": "Use complete sentences and natural paragraphs. Do not invent a greeting or signature.",
+        "markdown": "Use Markdown lists for explicit enumerations. Preserve code spans and links."
+    ]
+    static func parse(_ text: String) throws -> [String: ApplicationRule] {
+        guard text.count <= 4096 else { throw MacSettings.SettingsError.invalid }
+        var result: [String: ApplicationRule] = [:]
+        for line in text.components(separatedBy: .newlines) {
+            if line.trimmingCharacters(in: .whitespaces).isEmpty { continue }
+            let fields = line.split(separator: "=", maxSplits: 1, omittingEmptySubsequences: false)
+            guard fields.count == 2 else { throw MacSettings.SettingsError.invalid }
+            let app = fields[0].trimmingCharacters(in: .whitespaces).lowercased()
+            let parts = fields[1].split(separator: "|", maxSplits: 1, omittingEmptySubsequences: false)
+            let style = String(parts.first ?? "").trimmingCharacters(in: .whitespaces)
+            let terms = parts.count == 2 ? parts[1].split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty } : []
+            guard !app.isEmpty, result[app] == nil, instructions[style] != nil,
+                  terms.allSatisfy({ $0.count <= 80 }), line.rangeOfCharacter(from: .controlCharacters) == nil
+            else { throw MacSettings.SettingsError.invalid }
+            result[app] = ApplicationRule(style: style, terms: terms)
+        }
+        return result
+    }
+}
+
+extension MacSettings {
+    func rule(for bundle: String?) -> ApplicationRule? {
+        guard appRulesEnabled, let app = bundle?.lowercased(), let rules = try? ApplicationRule.parse(appRules) else { return nil }
+        return rules[app]
     }
 }

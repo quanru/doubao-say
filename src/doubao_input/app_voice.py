@@ -2,50 +2,21 @@
 from __future__ import annotations
 
 import logging
-import signal
-import shutil
-from threading import Thread
-from dataclasses import replace
 
 import gi
 
 gi.require_version("Gtk", "4.0")
-from gi.repository import Gio, GLib, Gtk  # type: ignore
+from gi.repository import Gio, GLib  # type: ignore
 
-from doubao_input.doubao.app_state import AppState, LoginStatus, RecordingState
-from doubao_input.doubao.audio_capture import AudioCapture
-from doubao_input.inject.delivery import Delivery
+from doubao_input.doubao.app_state import LoginStatus, RecordingState
 from doubao_input.inject.target import focused_target
-from doubao_input.result import RecentResult
-from doubao_input.doubao.params_store import ParamsStore
-from doubao_input.doubao.transcription import TranscriptionManager
-from doubao_input.inject.injector import Injector
-from doubao_input.trigger.reader import TriggerReader
-from doubao_input.trigger.controller import TriggerController
-from doubao_input.setup_session import SetupSession
-from doubao_input.inject.worker import InputWorker
-from doubao_input.preferences import apply_preferences
-from doubao_input.settings import (Settings, canonical_shortcut,
-                                   key_codes_match, trigger_shortcut_display)
-from doubao_input.i18n import set_language, tr
-from doubao_input.ui.control_window import ControlWindow
-from doubao_input.ui.setup_actions import SetupActions
-from doubao_input.ui.overlay import Overlay
-from doubao_input.polish import ApiKeyStore, PolishManager
-from doubao_input.updates import UpdateChecker
-from doubao_input.update_install import prepare as prepare_update, launch as launch_update, consume_result as consume_update_result
-from doubao_input.polish_preview import PolishPreview
-from doubao_input.trigger.escape_guard import EscapeGuard
-from doubao_input.diagnostics import DiagnosticTrace, report as diagnostic_report
+from doubao_input.i18n import tr
+from doubao_input.settings import merge_polishing
+from doubao_input.polish import ApiKeyStore, selected_credential
 from doubao_input.recognition_providers import recognition_provider
 
 logger = logging.getLogger(__name__)
 
-
-
-def _application_class():
-    from doubao_input.app import DoubaoInputApp
-    return DoubaoInputApp
 
 
 class VoiceMixin:
@@ -61,7 +32,7 @@ class VoiceMixin:
     def _voice_start(self):
         if self._overlay.error_visible:
             return
-        if getattr(self, "_polish_mode", None) == "final" and self._polisher.busy:
+        if self._polishing.finalizing and self._polisher.busy:
             self._cancel_polish(use_original=True)
             return
         if self._mic_test_running or self._triggers.capturing or self._recovery_timer:
@@ -82,13 +53,13 @@ class VoiceMixin:
     def _voice_prime(self):
         if (not self._overlay.error_visible and not self._mic_test_running and not self._triggers.capturing
                 and not self._recovery_timer and not self._paste_pending
-                and getattr(self, "_polish_mode", None) != "final"):
+                and not self._polishing.finalizing):
             self._retry_saved_recognition()
             self._tm.prime_recording()
 
 
     def _voice_stop(self):
-        if getattr(self, "_polish_mode", None) == "final" and self._polisher.busy:
+        if self._polishing.finalizing and self._polisher.busy:
             self._cancel_polish(use_original=True)
             return
         if self.app_state.recording_state in (RecordingState.STARTING, RecordingState.RECORDING):
@@ -98,23 +69,8 @@ class VoiceMixin:
     def _voice_toggle(self):
         if self._overlay.error_visible:
             return
-        if getattr(self, "_polish_mode", None) == "final" and self._polisher.busy:
-            self._cancel_polish(use_original=True)
-            return
         if self.app_state.recording_state == RecordingState.IDLE:
-            if self._mic_test_running or self._triggers.capturing or self._recovery_timer:
-                return
-            if not self._paste_pending:
-                self._discard_pending_radio()
-                self._radio_owned = False
-                self._radio_display_only = False
-                self._retry_saved_recognition()
-                if not self._preview_testing:
-                    self._setup_session.dismiss()
-                self._enter_after_paste = False
-                self._target = None if self._preview_testing else focused_target()
-                self._reset_prepolish()
-                self._tm.handle_toggle()
+            self._voice_start()
         else:
             self._voice_stop()
 
@@ -127,7 +83,7 @@ class VoiceMixin:
         if self._preview_testing:
             self._voice_stop()
             return
-        if getattr(self, "_polish_mode", None) == "final" and self._polisher.busy:
+        if self._polishing.finalizing and self._polisher.busy:
             self._cancel_polish(use_original=True, send_enter=True)
             return
         if self._paste_pending:
@@ -167,7 +123,8 @@ class VoiceMixin:
         # Transcription resets to IDLE immediately after handing us the final
         # text. Keep the same single overlay visible while the network polish
         # is still running instead of making that phase look like a hang.
-        if self._polish_mode != "final" and not getattr(self, "_radio_pending", None):
+        if (not self._polishing.finalizing and not self._paste_pending
+                and not self._overlay.result_visible and not getattr(self, "_radio_pending", None)):
             self._overlay.hide()
 
 
@@ -178,16 +135,22 @@ class VoiceMixin:
         latency = getattr(self, "_input_latency", None)
         if latency:
             latency.mark("asr")
-        text = _application_class()._uncommitted_text(self, text)
+        text = text.strip()
         if not text:
             return
         send_enter, self._enter_after_paste = self._enter_after_paste, False
         if self.settings.polish_enabled:
             self._cancel_prepolish_timer()
-            if self._preview_polish.snapshot == text and self._preview_polish.result:
-                result = self._preview_polish.result
+            result = self._polishing.cached(text)
+            if result:
+                success = self._polishing.outcome == "success"
+                if latency:
+                    latency.values["preview"] = int(success)
                 self._reset_prepolish(cancel_request=False)
-                self._submit_transcript(result, self._target, send_enter, original=text)
+                if success:
+                    self._submit_transcript(result, self._target, send_enter, original=text)
+                else:
+                    self._submit_transcript(text, self._target, send_enter)
                 return
             api_key = self._polish_key()
             if api_key:
@@ -195,16 +158,10 @@ class VoiceMixin:
                 self._control.set_result(text, tr("Polishing… press the trigger to use the original",
                                                   "正在润色…再次按快捷键可直接使用原文"))
                 self._overlay.show_polishing(text)
-                self._polish_context = (text, self._target, send_enter)
-                if getattr(self, "_polish_mode", None) == "pre" and self._preview_polish.inflight == text and self._polisher.busy:
-                    self._polish_mode = "final"
+                if self._polishing.prepare_final(text, self._target, send_enter, self._polisher.busy):
                     return
-                # Do not wait for an in-flight speculative request here. It
-                # may be stuck in an uninterruptible network read. A final
-                # request has its own executor and an intentionally shorter
-                # timeout, so release-to-paste stays bounded.
+                # Stale previews have a separate executor and cannot delay final delivery.
                 self._polisher.cancel()
-                self._polish_mode = "final"
                 logger.info("Starting final polish request")
                 self._polisher.start(text, self.settings, api_key, self._polish_finished,
                                      progress=self._polish_progress)
@@ -238,8 +195,8 @@ class VoiceMixin:
 
 
     def _polish_finished(self, result, error):
-        self._polish_mode = None
-        context, self._polish_context = self._polish_context, None
+        self._polisher.context.clear()
+        context = self._polishing.take_final()
         if not context:
             return
         original, target, send_enter = context
@@ -255,32 +212,26 @@ class VoiceMixin:
     def _polish_progress(self, text):
         if not text:
             return
-        if self._polish_mode == "final":
+        if self._polishing.finalizing:
             self._overlay.set_text(text)
-        elif self._polish_mode == "pre" and self.app_state.is_recording:
+        elif self._polishing.previewing and self.app_state.is_recording:
             self._overlay.set_text(text)
 
 
     def _recording_text_updated(self, text):
-        text = self._uncommitted_text(text)
-        if self._polish_mode == "pre" and text.strip() == self._preview_polish.inflight:
+        text = text.strip()
+        if self._polishing.previewing and text == self._polishing.inflight:
             return
-        if self._preview_polish.result and text.strip() == self._preview_polish.snapshot:
+        if self._polishing.cached(text):
             return
         self._overlay.set_status(tr("Listening…", "正在聆听…"))
         self._overlay.set_text(text)
 
 
-    def _uncommitted_text(self, text):
-        # Every session delivers once, with its full correction context.
-        return text.strip()
-
-
     def _cancel_polish(self, *, use_original=False, send_enter=False):
-        context, self._polish_context = self._polish_context, None
+        context = self._polishing.take_final()
         self._polisher.cancel()
-        self._polish_mode = None
-        self._reset_prepolish(cancel_request=False)
+        self._polisher.context.clear()
         if not getattr(self, "_radio_pending", None):
             self._overlay.hide()
         if use_original and context:
@@ -292,13 +243,12 @@ class VoiceMixin:
 
     def _delivery_changed(self, status):
         store = getattr(self, "_personal_store", None)
-        if store:
+        if store and status != "pending":
             try:
-                store.status(self._history_id, status)
                 latency = getattr(self, "_input_latency", None)
-                if latency and status != "pending":
+                if latency:
                     latency.mark("delivery")
-                    store.save_timings(self._history_id, latency.values)
+                store.finish_input(self._history_id, status, latency.values if latency else None)
             except Exception:
                 logger.warning("Could not update local input history")
         diagnostics = getattr(self, "_diagnostics", None)
@@ -308,7 +258,7 @@ class VoiceMixin:
         self.recent.status = status
         messages = {
             "pending": tr("Sending text…", "正在输入…"),
-            "attempted": tr("Input sent. If text is missing, copy or retry below.", "已发送输入操作；若未出现文字，可在下方复制或重试。"),
+            "attempted": tr("Input sent. Copy or retry from Dictation history → Recent text.", "已发送输入操作，可在「听写历史 → 最近文字」复制或重试。"),
             "copied": tr("Text copied to clipboard. Paste it when ready.", "文字已复制到剪贴板，可手动粘贴。"),
             "target_changed": tr("Target changed or unavailable. Text kept; choose a target and retry.", "目标窗口已变化或无法确认。文字已保留，请选择目标后重试。"),
             "failed": tr("Input failed. Your text is kept here; some may already have been entered. For direct typing, check wtype and desktop support.", "输入失败，文字已保留；可能已有部分文字输入。使用直接输入时，请检查 wtype 和桌面支持。"),
@@ -318,7 +268,7 @@ class VoiceMixin:
         self._control.set_result(self.recent.text, messages.get(status, status))
         self._control.set_feedback(messages.get(status, status))
         if status != "pending" and not getattr(self, "_radio_pending", None):
-            self._overlay.hide()
+            self._overlay.show_result(status)
         if status == "copied":
             notice = Gio.Notification.new(tr("Doubao Say", "豆包说"))
             notice.set_body(messages[status])
@@ -389,6 +339,7 @@ class VoiceMixin:
         text = self.recent.text
         def retry():
             self._recovery_timer = None
+            self._input_latency.reset()
             self._remember_input(text, text, False)
             self._delivery.submit(text, focused_target())
             return False
@@ -425,14 +376,7 @@ class VoiceMixin:
         # PolishSettings can outlive other UI changes and hold a stale full
         # Settings snapshot. Merge only its fields into the current settings so
         # a delayed polish save cannot revert the trigger key or other options.
-        settings = replace(self.settings,
-            polish_enabled=settings.polish_enabled,
-            polish_provider=settings.polish_provider,
-            polish_chatgpt_model=settings.polish_chatgpt_model,
-            polish_base_url=settings.polish_base_url,
-            polish_model=settings.polish_model,
-            polish_prompt_zh=settings.polish_prompt_zh,
-            polish_prompt_en=settings.polish_prompt_en)
+        settings = merge_polishing(self.settings, settings)
         settings.validate()
         previous_key = ApiKeyStore.load()
         effective_key = api_key or previous_key
@@ -458,27 +402,18 @@ class VoiceMixin:
 
     def _test_polish(self, settings, api_key, completed):
         settings.validate()
-        if settings.polish_provider == "chatgpt":
-            from doubao_input.chatgpt import chatgpt_client
-            if not chatgpt_client().ready() or not settings.polish_chatgpt_model:
-                raise ValueError(tr("Connect ChatGPT and select a model first.", "请先连接 ChatGPT 并选择模型。"))
-            key = "chatgpt-plan"
-        else:
-            key = api_key or self._polish_key()
+        key = selected_credential(settings, api_key)
         if not key:
-            raise ValueError(tr("Enter an API key first.", "请先填写 API Key。"))
+            raise ValueError(tr("Configure the selected service first.", "请先配置所选服务。"))
         if self._busy():
             raise ValueError(tr("Finish the current operation first.", "请先结束当前操作。"))
         self._polisher.start(tr("Um, I think, I think this is a test.", "嗯，我觉得，就是说，这是一个测试。"),
-                             settings, key, completed)
+                             settings, key, completed, probe=True)
 
 
     def _polish_key(self):
         try:
-            if getattr(self.settings, "polish_provider", "api") == "chatgpt":
-                from doubao_input.chatgpt import chatgpt_client
-                return "chatgpt-plan" if chatgpt_client().ready() else ""
-            return ApiKeyStore.load()
+            return selected_credential(self.settings)
         except (OSError, ValueError):
             logger.exception("Could not read polishing API key")
             return ""
@@ -499,13 +434,11 @@ class VoiceMixin:
     def _prepolish_text_changed(self, _state, text):
         if not self.settings.polish_enabled or not self.app_state.is_recording:
             return
-        text = _application_class()._uncommitted_text(self, text)
-        self._preview_polish.invalidate(text)
-        if self._polish_mode == "pre" and text.strip() != self._preview_polish.inflight:
+        text = text.strip()
+        if self._polishing.invalidate(text) and self._polishing.previewing:
             self._polisher.cancel()
-            self._polish_mode = None
-            self._preview_polish.inflight = ""
-        if not self._rms_speaking and text.strip():
+            self._polishing.abandon()
+        if not self._rms_speaking and text:
             self._arm_prepolish()
 
 
@@ -523,23 +456,22 @@ class VoiceMixin:
 
 
     def _arm_prepolish(self):
-        self._preview_polish.arm(self._start_prepolish)
+        self._polishing.arm(self._start_prepolish)
 
 
     def _cancel_prepolish_timer(self):
-        self._preview_polish.cancel_timer()
+        self._polishing.cancel_timer()
 
 
     def _start_prepolish(self):
-        text = self._uncommitted_text(self.app_state.transcription_text)
+        text = self.app_state.transcription_text.strip()
         key = self._polish_key()
-        if (not text or not key or self._rms_speaking or not self.app_state.is_recording
+        if (self._preview_testing or not text or not key or self._rms_speaking or not self.app_state.is_recording
                 or self._polisher.busy):
             return False
-        if text == self._preview_polish.snapshot:
+        if text == self._polishing.snapshot:
             return False
-        self._preview_polish.begin(text)
-        self._polish_mode = "pre"
+        self._polishing.begin(text)
         logger.info("Starting speculative polish request")
         self._overlay.set_status(tr("Polishing preview · still listening", "预润色中 · 仍在聆听"))
         self._overlay.set_text(text)
@@ -549,25 +481,23 @@ class VoiceMixin:
 
 
     def _prepolish_finished(self, result, error):
-        if self._polish_mode == "final":
+        if self._polishing.finalizing:
             self._polish_finished(result, error)
             return
-        snapshot = self._preview_polish.inflight
-        self._polish_mode = None
-        self._preview_polish.inflight = ""
-        if (snapshot and snapshot == self._uncommitted_text(self.app_state.transcription_text)
+        snapshot = self._polishing.inflight
+        if (snapshot and snapshot == self.app_state.transcription_text.strip()
                 and self.app_state.is_recording):
+            self._polishing.finish(snapshot, result, error)
             if not result:
-                result = snapshot
                 self._control.set_feedback(tr("Polishing unavailable; using original text.", "润色未完成，本次使用原文。"))
-            self._preview_polish.finish(snapshot, result)
             self._overlay.set_status(tr("Preview ready · finish recording to paste", "预览就绪 · 结束录音后上屏"))
-            self._overlay.set_text(result)
+            self._overlay.set_text(result or snapshot)
+        else:
+            self._polishing.abandon()
 
 
     def _reset_prepolish(self, *, cancel_request=True):
         self._cancel_prepolish_timer()
-        if cancel_request and self._polish_mode == "pre" and self._polisher:
+        if cancel_request and self._polishing.previewing and self._polisher:
             self._polisher.cancel()
-            self._polish_mode = None
-        self._preview_polish.reset()
+        self._polishing.reset()

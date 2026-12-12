@@ -88,17 +88,23 @@ then finish onboarding. Removal differs from the offline archive. Do not mix bot
 Open **Doubao Say** from your application launcher:
 
 1. **Recognition** — use the default Doubao web sign-in, or select
-   **Volcengine official API** or **Deepgram Nova-3 (English)** in Settings and
+   **Volcengine official API** or **Deepgram Nova-3 (English)** on the first setup page and
    add your own speech API key.
    Credentials stay on this device.
 2. **Microphone** — choose a PipeWire input, then run a three-second,
    device-only check with actionable feedback. Device changes save immediately.
-3. **Trigger key** — choose Fn, Ctrl, Alt or a function-key preset and it takes
+3. **Shortcut** — choose Fn, Ctrl, Alt or a function-key preset and it takes
    effect immediately. Or choose **Record a shortcut…** as the final dropdown
    item; the recorded key combination completely replaces the current trigger.
 4. **Voice test** — speak into the real recognition engine. Results stay inside
    the app and overlay; this rehearsal never pastes or sends Enter. When it
    passes, choose **Finish setup** and use the trigger in another app.
+
+Open **Settings** to change individual preferences later. In a narrow window,
+use the page selector at the top. The microphone is under **Recognition**.
+Shortcut timing and input devices are under **Shortcuts**. **Voice polishing**
+is optional. On Linux, open **Dictation history → Recent text** to copy or retry
+the last result, even if history is disabled.
 
 The trigger starts a short local audio pre-roll immediately so the first word is
 not lost. Audio is handed to the selected recognition service only after the tap
@@ -107,7 +113,7 @@ the unconfirmed buffer.
 
 ### Optional official Volcengine recognition
 
-Open **Settings → Recognition service**, select **Volcengine official API**, and
+Open **Settings → Recognition**, select **Volcengine official API**, and
 enter the API key issued by the Volcengine Speech Recognition console. Changes
 save automatically. Use **Test API key** before the voice test. This backend uses
 the Seed ASR 2.0 bidirectional streaming endpoint and the hourly resource
@@ -128,7 +134,7 @@ and troubleshooting.
 
 ### Optional Deepgram English recognition
 
-Open **Settings → Recognition service**, select **Deepgram Nova-3 (English)**,
+Open **Settings → Recognition**, select **Deepgram Nova-3 (English)**,
 and enter an API key from the Deepgram console. Use **Test API key** before the
 voice test. Doubao Say streams 16 kHz mono PCM to Deepgram's Nova-3 live endpoint
 with US English, interim results, punctuation, and smart formatting enabled.
@@ -143,11 +149,27 @@ not exposed yet.
 
 ### Optional voice polishing
 
+**Use window text for spelling** is off by default. When enabled, a local accessibility
+snapshot is taken once during dictation. Previews and final polishing may include up
+to three relevant lines (300 characters total). Focus alone does not qualify a line.
+If the original window cannot be verified, window hints are skipped. Matching
+sounds supply hints without forcing spelling changes. Endpoint tests send a fixed
+sample without window text, vocabulary, example corrections or custom prompts.
+
+**Per-app rules** is a separate opt-in setting. Enter one rule per line using the
+exact Linux window class (Hyprland or X11) or macOS bundle ID, ignoring case.
+Examples include `code=code|PyTorch,SwiftUI` and `com.apple.Terminal=terminal`.
+The optional comma-separated terms accompany matching dictation polishing
+requests only. Styles include `terminal` (preserve commands and skip follow-up
+Enter), `code` (identifiers), `chat` (light edits), `mail` (paragraphs),
+`markdown` (lists) and `default` (terms only). Standalone Enter is unchanged.
+The terminal rule does not filter embedded newlines. Verify the app ID before use.
+
 During polishing, a separate status row and softly pulsing stars sit above the
 transcript. A shortcut hint appears after three seconds; reduced motion keeps
 the stars static.
 
-Turn on the **Voice polishing · Experimental** switch on the Trigger key page to configure an
+Turn on polishing in **Settings → Voice polishing** to configure an
 OpenAI-compatible Base URL, API key, model and separate Chinese/English prompts.
 In the Linux GTK client, the polishing service can also be set to **ChatGPT plan**.
 Use **Continue with ChatGPT** to authorize Doubao Say, choose an account-specific model,
@@ -254,7 +276,7 @@ for manual copying. Install `wmctrl` separately for X11 overlay stacking
 
 ### Text input method
 
-Settings → Input → **Text input method** defaults to **Clipboard paste**,
+Settings → General → **Input method** defaults to **Clipboard paste**,
 including for existing installations. **Automatic** checks the original window and
 Fcitx5 text-input focus immediately before pasting. Focus detection supports native Wayland
 windows on Hyprland and uses `wtype` for the paste shortcut. When the window changes or text focus is lost or unavailable, the full
@@ -299,7 +321,7 @@ If recognition is rejected, fails to connect, or times out, the overlay keeps th
 
 The bottom overlay shows an audio-driven waveform and live text.
 Choose Classic bars, Soft waves, Concentric ripples, or Basketball rhythm
-under Settings → Appearance → Listening waveform. The basketball theme uses an
+under Settings → Appearance → Waveform. The basketball theme uses an
 fine wave strands that subtly form a dribbling figure and an orange ball.
 The figure stays at a fixed size with planted feet, a rhythmic rightward
 shoulder pop, and a hand that leads the bouncing ball. The phrase alternates
@@ -326,7 +348,7 @@ polishing and text delivery must finish first. Settings and login data are retai
 Linux supports official clean Git checkouts and managed app/plugin archives;
 package-manager and relocated installs report that their original installer is needed.
 Archives must match the CPU and Python version. Failed installation checks restore
-the previous app. On macOS, Settings → Updates shows download progress and cancellation;
+the previous app. On macOS, Settings → About shows download progress and cancellation;
 DMGs require SHA256SUMS, the same Developer ID, notarization and a matching bundle ID.
 See [update packaging](packaging/UPDATES.md) for release prerequisites.
 
@@ -354,7 +376,7 @@ the dictation text. Plain-text formats take priority over HTML, so rich-text
 formatting is lost when both are available. An HTML-only clipboard still restores
 as HTML; images and URI lists retain their existing priority. This is best-effort
 restoration of one payload, not all original clipboard formats.
-A copy made by the user during delivery is never overwritten.
+Linux checks clipboard text before pasting and restoring. If text changed or cannot be checked, paste is skipped. Clipboard checks and keyboard events are not atomic.
 Cancellation stops remaining input and cannot undo text already delivered.
 Standalone Enter does not change the previous dictation's history or word counts.
 On macOS, retries, new dictation and standalone Enter are disabled during a retry
@@ -363,7 +385,7 @@ Failed recognition can preserve partial text; failed paste preserves the result.
 The editable recent-text slot is memory-only. Completed dictation attempts are
 stored separately in a local 30-day history, with recognition original, final
 output, polishing and input status. History has no record-count cap and can be
-paused or cleared in Vocabulary & history; voice tests and cancelled recognition
+paused or cleared in **Settings → Dictation history**. Voice tests and cancelled recognition
 are excluded. Personal vocabulary is saved automatically (one term per line,
 up to 200 terms of 80 characters). Official Volcengine ASR sends a length-limited
 subset as session hotwords, prioritizing spellings you explicitly confirmed.
@@ -394,7 +416,18 @@ Key recording accepts ordinary keyboard keys and modifier combinations. The left
 and right variants of Ctrl, Shift, Alt and Meta are treated as the same key.
 Automatic detection of every desktop shortcut conflict is not supported.
 
-Input history shows recognition, polishing, delivery and total wait times after recording stops.
+**Restore original to Recent text** recovers a history entry without editing another
+application. Review repeated short edits in the loaded history. Only confirming a
+correction creates memory. **Local frequencies** computes counts in the background.
+For each confirmed correction it shows how often the target appeared in delivered
+polished text when the original contained the source after confirmation, within
+the 30-day window. This measures co-occurrence and cannot establish accuracy.
+
+Dictation history shows recognition, polishing, delivery and total wait times after recording stops.
+P95 (n) uses loaded sent or attempted entries and shows the sample count. First
+audio and first text measure startup. Original, cached and polished totals start
+at stop and end at delivery completion, including any clipboard restoration or
+follow-up key. The app cannot measure when another window displayed the text.
 
 ## Privacy and limitations
 
@@ -404,8 +437,9 @@ The optional API backends send it to Volcengine or Deepgram under the user's API
 account and terms. Cancelled, double-tap and microphone-only checks do not upload audio.
 The hosted sign-in website controls its own language.
 When optional polishing is enabled, recognized text—including provisional text
-sent after a pause—is transmitted to the OpenAI-compatible endpoint configured by
-the user. Its operator's retention, training and privacy terms apply.
+sent after a pause—is transmitted to the selected API endpoint or ChatGPT plan.
+Personal vocabulary and relevant correction examples can be included. Window
+excerpts and app terms require the respective opt-in settings above. Its operator's retention, training and privacy terms apply.
 The update check sends a standard HTTPS request to GitHub at most once per day;
 GitHub receives the usual connection metadata. The cached release tag and check
 time contain no account, transcript or device identifier.

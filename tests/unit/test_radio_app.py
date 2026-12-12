@@ -69,7 +69,9 @@ class RadioAppTest(TestCase):
         app._tm.asr_client.send_audio.assert_not_called()
 
     def app(self):
+        from doubao_input.polish_preview import PolishCoordinator
         app = RadioMixin()
+        app._polishing = PolishCoordinator(Mock(), Mock())
         app.__dict__.update(settings=SimpleNamespace(aioc_auto_input=True, aioc_enabled=True, aioc_device="", aioc_threshold=.012),
             _busy=lambda: False, _triggers=SimpleNamespace(busy=False),
             _audio_capture=SimpleNamespace(is_capturing=False), _reset_prepolish=Mock(),
@@ -127,8 +129,7 @@ class RadioAppTest(TestCase):
     def test_disconnect_cancels_final_polishing_after_asr_is_idle(self):
         app = self.app()
         app._radio_owned = True
-        app._polish_mode = "final"
-        app._polish_context = ("synthetic original", "target", False)
+        app._polishing.final = ("synthetic original", "target", False)
         app._polisher = Mock()
         app._overlay = Mock()
         app._cancel_polish = lambda: VoiceMixin._cancel_polish(app)
@@ -151,7 +152,7 @@ class RadioAppTest(TestCase):
     def test_disconnect_does_not_cancel_unrelated_polishing_or_delivery(self):
         app = self.app()
         app._radio_owned = False
-        app._polish_mode = "final"
+        app._polishing.final = ("raw", "target", False)
         app._paste_pending = True
         app._cancel_polish = Mock()
         app._delivery = Mock()

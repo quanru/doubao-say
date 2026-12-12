@@ -199,7 +199,9 @@ class InjectorEdgesTest(TestCase):
                 patch("doubao_input.inject.injector.time.sleep"):
             self.assertFalse(instance.inject("text", use_shift=False, cancelled=cancelled))
 
-    def test_successful_inject_and_uinput_only(self):
+    @patch.object(Injector, "_current_clipboard_text", return_value="text")
+    @patch.object(Injector, "_snapshot_clipboard", return_value=None)
+    def test_successful_inject_and_uinput_only(self, snapshot, current):
         instance = Injector()
         with patch.object(instance, "_copy_to_clipboard", return_value=True), \
                 patch.object(instance, "_simulate_paste", return_value=True) as paste, \

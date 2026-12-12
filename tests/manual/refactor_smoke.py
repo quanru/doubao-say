@@ -57,6 +57,9 @@ def main():
                 clear_asr=app._clear_asr_key,
                 test_asr=app._test_asr_key)
             window.window.realize()
+            assert not window.status.get_visible()
+            assert "30" in window.privacy_copy.get_text()
+            assert not window.trigger_picker.status.get_visible()
             if language == "en":
                 window.asr_provider.set_selected(1)
                 window.asr_key.set_text("synthetic-official-key")
@@ -73,6 +76,7 @@ def main():
             for index, method in enumerate(INPUT_METHODS):
                 window.input_method.set_selected(index)
                 assert window.input_hint.get_text() == window.input_hints[method]
+                assert window.input_hint.get_visible() == (method != "clipboard")
                 assert app.settings.input_method == method
                 assert Settings.load().input_method == method
                 app._delivery.paste("routing probe", "fake-target", lambda: False)
@@ -134,6 +138,15 @@ def main():
         assert statuses == ["attempted"], statuses
         injector.return_value.inject.assert_called_once()
         assert not app._paste_pending
+        app._show_settings("result")
+        settings = app._settings_window
+        assert settings.personal.notebook.get_current_page() == 0
+        assert settings.personal.text(settings.personal.recent_editor) == "Synthetic delivery result"
+        app._show_settings("vocabulary")
+        assert app._settings_window is settings
+        assert settings.personal.notebook.get_current_page() == 1
+        settings.window.close()
+        assert app._settings_window is None and app._personal_window is None
         assert not list(Path(directory).rglob("asr_params.json"))
         print("PASS: real GTK EN/ZH and official-provider settings, capture cleanup, rehearsal routing, worker/main-loop completion")
 

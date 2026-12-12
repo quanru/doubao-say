@@ -14,10 +14,17 @@ retains original and final text for a rolling 30 days; it can be disabled or cle
 logs can contain transcript excerpts: never attach them without review.
 
 When optional voice polishing is enabled, recognized text is sent to the
-OpenAI-compatible endpoint selected by the user. This includes provisional text
+API endpoint or ChatGPT account selected by the user. This includes provisional text
 submitted after a pause while recording is still active. The endpoint operator's
 retention, training and privacy terms apply. Doubao Say does not log the text or
 include the polishing API key in diagnostics.
+
+Window references and application rules are separately disabled by default.
+If enabled, polishing may include up to three relevant lines (300 characters)
+of accessibility text from the original window and matching application terms.
+A relevant line can include sensitive surrounding text. Leave this option off
+for confidential work. The local window snapshot is discarded after dictation.
+Polishing connection tests send a fixed sample with no personal or window data.
 
 Official Volcengine recognition sends a bounded subset of personal vocabulary,
 including explicitly confirmed spellings, as request hotwords. Optional polishing

@@ -9,6 +9,7 @@ import threading
 import time
 from dataclasses import dataclass
 
+from doubao_input.app_policy import TERMINAL_CLASSES
 from doubao_input.doubao.host_tools import command_candidates
 from doubao_input.desktop import is_x11
 from doubao_input.inject.target import focused_target, has_focused_input, x11_window
@@ -36,14 +37,6 @@ KEY_LEFTCTRL = 29
 KEY_V = 47
 KEY_LEFTSHIFT = 42
 EV_KEY = 1
-
-TERMINAL_CLASSES = {
-    "foot", "footclient", "kitty", "alacritty", "wezterm",
-    "org.wezfurlong.wezterm", "ghostty", "com.mitchellh.ghostty",
-    "org.gnome.terminal", "gnome-terminal", "gnome-terminal-server",
-    "konsole", "org.kde.konsole", "xfce4-terminal", "xterm", "uxterm",
-    "tilix", "com.gexperts.tilix", "org.gnome.console", "kgx",
-}
 
 
 def active_window_needs_shift() -> bool:
@@ -74,6 +67,7 @@ class Injector:
     def __init__(self) -> None:
         self._lock = threading.Lock()
         self._ui = None  # evdev.UInput
+        self._clipboard_backend = None
 
     # ---- public ----
 
@@ -103,7 +97,7 @@ class Injector:
             if cancelled():
                 return "cancelled"
             snapshot = self._snapshot_clipboard()
-            if automatic and cancelled():
+            if cancelled():
                 return "cancelled"
             ok_copy = self._copy_to_clipboard(text)
             if not ok_copy:
@@ -114,21 +108,27 @@ class Injector:
                 time.sleep(PASTE_DELAY)
                 if cancelled():
                     return "cancelled"
+                backend = self._clipboard_backend or ("x11" if is_x11() else "wayland")
+                def unchanged():
+                    return self._current_clipboard_text(backend) == text
+
                 if automatic:
-                    backend = "x11" if is_x11() else "wayland"
                     modifiers = ["-M", "ctrl"]
                     if use_shift:
                         modifiers += ["-M", "shift"]
-                    sent = (self._current_clipboard_text(backend) == text
-                            and self._focused_shortcut(expected_target, cancelled, [*modifiers, "-k", "v"]))
+                    sent = self._focused_shortcut(expected_target, cancelled, [*modifiers, "-k", "v"], unchanged)
                     if cancelled():
                         return "cancelled"
                     if sent:
                         return "attempted"
                     keep_copy = True
-                    return "copied" if self._current_clipboard_text(backend) == text else "failed"
+                    return "copied" if unchanged() else "failed"
                 if expected_target and focused_target() != expected_target:
                     return "target_changed"
+                if not unchanged():
+                    return "failed"
+                if cancelled():
+                    return "cancelled"
                 return "attempted" if self._simulate_paste(use_shift=use_shift, cancelled=cancelled) else "failed"
             finally:
                 if snapshot and not keep_copy:
@@ -136,8 +136,10 @@ class Injector:
                     self._restore_clipboard_if_unchanged(snapshot, text)
 
     @staticmethod
-    def _focused_shortcut(target, cancelled, keys):
+    def _focused_shortcut(target, cancelled, keys, unchanged=None):
         if cancelled() or not has_focused_input(target) or cancelled():
+            return False
+        if unchanged and (not unchanged() or cancelled()):
             return False
         try:
             subprocess.run(["wtype", *keys], check=True, timeout=1,
@@ -249,6 +251,7 @@ class Injector:
         for cmd in ([] if is_x11() else command_candidates("wl-copy")):
             try:
                 subprocess.run(cmd, input=data, check=True, timeout=3)
+                self._clipboard_backend = "wayland"
                 logger.info("clipboard: wl-copy ok")
                 return True
             except Exception as e:
@@ -260,6 +263,7 @@ class Injector:
                     cmd + ["-selection", "clipboard"],
                     input=data, check=True, timeout=3,
                 )
+                self._clipboard_backend = "x11"
                 logger.info("clipboard: xclip ok")
                 return True
             except Exception as e:

@@ -4,11 +4,12 @@ from threading import Event
 
 class Delivery:
     def __init__(self, schedule, target, paste, enter, changed, worker, *, on_input=lambda text: None,
-                 auto_enabled=lambda: False, paste_or_copy=None):
+                 auto_enabled=lambda: False, paste_or_copy=None, allow_followup=lambda target: True):
         self.schedule, self.target = schedule, target
         self.paste, self.enter, self.changed = paste, enter, changed
         self.on_input = on_input
         self.auto_enabled = auto_enabled
+        self.allow_followup = allow_followup
         self.paste_or_copy = paste_or_copy
         self.worker = worker
         self.busy = False
@@ -66,7 +67,7 @@ class Delivery:
             if status == "attempted":
                 self.on_input(text)
             if status == "attempted" and self.want_enter:
-                self.schedule(150, lambda: self._run_enter(token, target))
+                self.schedule(150, lambda: self._run_enter(token, target, followup=True))
             else:
                 self._finish(token, status)
 
@@ -80,12 +81,16 @@ class Delivery:
         self._run_enter(token, target)
         return True
 
-    def _run_enter(self, token, target):
+    def _run_enter(self, token, target, *, followup=False):
         def enter():
             if token.is_set():
                 return "cancelled"
             if not target or self.target() != target:
                 return "enter_skipped"
+            if followup and not self.allow_followup(target):
+                # The paste already succeeded. A deliberate policy choice
+                # must not ask the user to retry and duplicate the text.
+                return "attempted"
             return "attempted" if self.enter(target, token.is_set) else "enter_skipped"
 
         return self._run(token, enter, lambda status: self._finish(token, status))

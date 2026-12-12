@@ -75,7 +75,12 @@ with tempfile.TemporaryDirectory() as temp:
     assert window.recent_status.get_text() == "Input sent"
     window.words_editor.get_buffer().set_text("Vibelet")
     assert window.flush()
-    window.statistics(); assert ("Midscene", 2) in window.candidates
+    window.statistics()
+    for _ in range(100):
+        drain(0.02)
+        if not window.busy:
+            break
+    assert ("Midscene", 2) in window.candidates
     payloads = []
     def ai(text, **kwargs):
         payloads.append(json.loads(text))

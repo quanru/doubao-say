@@ -4,6 +4,16 @@ import Foundation
 enum ScreenContext {
     typealias Candidate = (text: String, focus: Int)
 
+    static func focusedWindow(_ pid: pid_t) -> AXUIElement? {
+        guard AXIsProcessTrusted() else { return nil }
+        let app = AXUIElementCreateApplication(pid)
+        AXUIElementSetMessagingTimeout(app, 0.04)
+        var result: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(app, kAXFocusedWindowAttribute as CFString, &result) == .success,
+              let result, CFGetTypeID(result) == AXUIElementGetTypeID() else { return nil }
+        return unsafeBitCast(result, to: AXUIElement.self)
+    }
+
     static func capture(pid: pid_t) -> [Candidate] {
         guard AXIsProcessTrusted() else { return [] }
         let app = AXUIElementCreateApplication(pid)
@@ -69,25 +79,8 @@ enum ScreenContext {
         return candidates
     }
 
-    static func repeatedSpelling(_ transcript: String, candidates: [Candidate]) -> String? {
-        let suffix = transcript.reversed().prefix { "。！？.!?…".contains($0) }.count
-        let spoken = String(transcript.dropLast(suffix))
-        let han = #"^[㐀-鿿]{2,6}$"#
-        guard spoken.range(of: han, options: .regularExpression) != nil else { return nil }
-        func readings(_ word: String) -> [String] {
-            word.compactMap { String($0).applyingTransform(.toLatin, reverse: false)?
-                .folding(options: .diacriticInsensitive, locale: nil) }
-        }
-        let wanted = readings(spoken)
-        guard wanted.count == spoken.count else { return nil }
-        let variants = Set(candidates.map { $0.text }.filter {
-            $0.count == spoken.count && $0.range(of: han, options: .regularExpression) != nil && readings($0) == wanted
-        })
-        guard variants.count == 1, let word = variants.first else { return nil }
-        return word + transcript.suffix(suffix)
-    }
-
     static func select(_ candidates: [Candidate], for transcript: String) -> String {
+        let stopWords = PersonalVocabulary.stopWords
         var readings: [Character: String] = [:]
         func fuzzy(_ syllable: String) -> String {
             var result = syllable
@@ -104,7 +97,9 @@ enum ScreenContext {
             for c in text.lowercased() + " " {
                 if c.isASCII && (c.isLetter || c.isNumber) { word.append(c) }
                 else {
-                    if word.count >= 2 { result.insert(word) }
+                    if word.count >= 2, !stopWords.contains(word), word.contains(where: \.isLetter) {
+                        result.insert(word)
+                    }
                     word = ""
                 }
                 guard let scalar = c.unicodeScalars.first, (0x3400...0x9fff).contains(scalar.value) else {
@@ -115,7 +110,7 @@ enum ScreenContext {
                     readings[c] = String(c).applyingTransform(.toLatin, reverse: false)?
                         .folding(options: .diacriticInsensitive, locale: nil)
                 }
-                if let p = previous {
+                if let p = previous, !stopWords.contains(String(p) + String(c)) {
                     result.insert(String(p) + String(c))
                     if let a = readings[p], let b = readings[c] {
                         result.insert("~" + a + "/" + b)
@@ -127,7 +122,12 @@ enum ScreenContext {
             let lower = text.lowercased()
             for run in lower.split(whereSeparator: { !($0.isASCII && ($0.isLetter || $0.isNumber || $0 == " " || $0 == "-")) }) {
                 let tokens = run.split { $0 == " " || $0 == "-" }
-                for (a, b) in zip(tokens, tokens.dropFirst()) { result.insert(String(a) + String(b)) }
+                for (a, b) in zip(tokens, tokens.dropFirst()) {
+                    let joined = String(a) + String(b)
+                    if !stopWords.contains(String(a)), !stopWords.contains(String(b)), joined.contains(where: \.isLetter) {
+                        result.insert(joined)
+                    }
+                }
             }
             return result
         }
@@ -136,6 +136,7 @@ enum ScreenContext {
         for (index, candidate) in candidates.enumerated() {
             guard candidate.text.contains(where: \.isLetter) else { continue }
             let matches = terms(candidate.text).intersection(query)
+            guard !matches.isEmpty else { continue }
             let score = matches.reduce(candidate.focus) { $0 + ($1.hasPrefix("~") ? 1 : 3) }
             if score > 0 { ranked.append((score, index, candidate.text)) }
         }

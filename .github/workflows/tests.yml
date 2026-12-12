@@ -91,6 +91,14 @@ jobs:
           for language in en zh_CN; do
             PERSONAL_UI_LANGUAGE="$language" timeout --signal=TERM --kill-after=5s 35s xvfb-run -a .venv/bin/python tests/manual/personal_ui.py
           done
+      - name: Check adaptive settings, setup and overlay transitions
+        env:
+          GTK_A11Y: none
+          PYTHONPATH: src:.
+        run: |
+          for flow in preferences_ui control_layout polish_overlay; do
+            timeout --signal=TERM --kill-after=5s 35s xvfb-run -a dbus-run-session -- .venv/bin/python "tests/manual/$flow.py"
+          done
       - name: Exercise polishing settings and capture their layout
         env:
           GTK_A11Y: none

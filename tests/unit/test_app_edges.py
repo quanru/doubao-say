@@ -115,9 +115,9 @@ class AppDeliveryEdgesTest(TestCase):
                 DoubaoInputApp._delivery_changed(app, status)
                 self.assertEqual(app.recent.status, status)
                 if status == "pending":
-                    app._overlay.hide.assert_not_called()
+                    app._overlay.show_result.assert_not_called()
                 else:
-                    app._overlay.hide.assert_called_once()
+                    app._overlay.show_result.assert_called_once_with(status)
                 self.assertEqual(app._notify_recovery.called, notify)
 
     def test_submit_rejection_enters_recovery(self):
@@ -132,10 +132,11 @@ class AppDeliveryEdgesTest(TestCase):
     def test_polish_completion_uses_result_or_original(self):
         for result, expected in (("clean", "clean"), ("", "raw")):
             with self.subTest(result=result):
-                app = SimpleNamespace(_polish_mode="final", _polish_context=("raw", "target", True),
+                from tests.unit.test_product import polishing_app
+                app = polishing_app(_polisher=Mock(), _polish_context=("raw", "target", True),
                                       _submit_transcript=Mock(), _control=Mock())
                 DoubaoInputApp._polish_finished(app, result, "timeout")
-                self.assertIsNone(app._polish_context)
+                self.assertIsNone(app._polishing.final)
                 if result:
                     app._submit_transcript.assert_called_once_with(
                         expected, "target", True, original="raw")

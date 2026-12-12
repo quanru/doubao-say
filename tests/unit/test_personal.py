@@ -16,6 +16,16 @@ class PersonalDataTests(TestCase):
         self.now = 2_000_000_000
         self.store = PersonalStore(Path(self.temp) / "personal.sqlite3", clock=lambda: self.now)
 
+    def test_finishing_input_updates_once_and_cannot_restore_deleted_history(self):
+        identifier = self.store.record("demo", "demo", status="pending")
+        self.store.finish_input(identifier, "attempted", {"delivery": 12})
+        self.assertEqual(self.store.history()[0]["status"], "attempted")
+        self.assertEqual(self.store.timings(identifier), {"delivery": 12})
+        self.store.clear_history()
+        self.store.finish_input(identifier, "failed", {"delivery": 30})
+        self.assertEqual(self.store.history(), [])
+        self.assertEqual(self.store.timings(identifier), {})
+
     def test_words_survive_restart_and_invalid_edits_do_not_replace_them(self):
         self.store.save_words(" Midscene\nmidscene\n火山引擎\nC++\nC#\n")
         self.assertEqual(PersonalStore(self.store.path).words(), ["Midscene", "火山引擎", "C++", "C#"])
@@ -28,7 +38,7 @@ class PersonalDataTests(TestCase):
 
     def test_history_retains_raw_output_and_delivery_state_across_restart(self):
         identifier = self.store.record("Midjourney", "Midscene", True)
-        self.store.status(identifier, "attempted")
+        self.store.finish_input(identifier, "attempted")
         row = PersonalStore(self.store.path, clock=lambda: self.now).history()[0]
         self.assertEqual((row["original"], row["output"], row["polished"], row["status"]), ("Midjourney", "Midscene", 1, "attempted"))
 

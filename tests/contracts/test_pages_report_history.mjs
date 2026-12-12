@@ -119,11 +119,10 @@ test('keeps visual E2E interactions at task level with proven tap exceptions', a
       oneShotActions.map((line) => line.trim()),
       file === 'onboarding.yaml'
         ? [
-            '- aiTap: The large blue full-width Open Doubao sign-in button near the bottom of the central Sign in panel, around 50% width and 73% screen height',
+            '- aiTap: The large blue full-width Open Doubao sign-in button near the bottom of the central Sign in panel',
             '- aiTap: The blue Simulate successful sign-in button in the CI-only modal, around 50% width and 43% screen height',
             '- aiTap: Check microphone · 3 seconds button on the Microphone step',
             '- aiTap: Right-arrow Next button in the fixed top navigation',
-            '- aiTap: Test endpoint button in the Voice polishing section',
             '- aiTap: Right-arrow Next button in the fixed top navigation',
             '- aiTap: Start voice test button',
             '- aiTap: Finish & check result button',
@@ -131,10 +130,10 @@ test('keeps visual E2E interactions at task level with proven tap exceptions', a
           ]
         : file === 'onboarding-regressions.yaml'
           ? [
-              '- aiTap: The large blue full-width Open Doubao sign-in button near the bottom of the central Sign in panel, around 50% width and 73% screen height',
-              '- aiTap: The large blue full-width Open Doubao sign-in button near the bottom of the central Sign in panel, around 50% width and 73% screen height',
+              '- aiTap: The large blue full-width Open Doubao sign-in button near the bottom of the central Sign in panel',
+              '- aiTap: The large blue full-width Open Doubao sign-in button near the bottom of the central Sign in panel',
               '- aiTap: The blue Simulate successful sign-in button in the CI-only modal, around 50% width and 43% screen height',
-              '- aiTap: The large blue full-width Open Doubao sign-in button near the bottom of the central Sign in panel, around 50% width and 73% screen height',
+              '- aiTap: The large blue full-width Open Doubao sign-in button near the bottom of the central Sign in panel',
               '- aiTap: The blue Simulate successful sign-in button in the CI-only modal, around 50% width and 43% screen height',
               '- aiTap: Left-arrow Previous button in the fixed top navigation',
               '- aiTap: Right-arrow Next button in the fixed top navigation',
@@ -143,6 +142,7 @@ test('keeps visual E2E interactions at task level with proven tap exceptions', a
               '- computer.selectTriggerPreset: { preset: F8 }',
               '- aiTap: Right-arrow Next button in the fixed top navigation',
               '- aiTap: Left-arrow Previous button in the fixed top navigation',
+              '- aiTap: Test endpoint button in the Voice polishing section',
               '- aiTap: The blue enabled switch to the right of the Voice polishing heading',
               '- aiTap: The gray disabled switch to the right of the Voice polishing heading',
               '- computer.inputText: { target: The editable text field to the right of Model containing synthetic-model, value: ci-fail-model }',

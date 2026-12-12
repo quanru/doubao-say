@@ -82,6 +82,7 @@ final class TranscriptionManager {
                                                interceptKeys: !radioSession && (state.recordingState != .idle || state.inputPending)) }
         if state.recordingState == .polishing { polisher.useOriginal(); return }
         guard state.recordingState == .idle, !state.inputPending, canRecord?() ?? true else { return }
+        dismissInputSent()
         settings = SettingsStore.shared.value
         radioSession = externalAudio != nil
         radioDisplayOnly = radioSession && displayOnly
@@ -104,10 +105,10 @@ final class TranscriptionManager {
         let token = session
         let transport: ASRTransport = settings.provider == .doubao ? DoubaoASRClient() : APIASRClient(provider: settings.provider)
         client = transport
-        latency = InputLatency()
+        if !primed { latency = InputLatency() }
         rawText = ""; speaking = false; finalGate = FinalResultGate()
         state.transcriptionText = ""; state.errorMessage = nil; state.overlayStatus = ""
-        let polishKey = settings.polishEnabled ? PolishPolicy.credential(settings: settings, apiKey: SecretStore.load("polish-api-key")) : ""
+        let polishKey = settings.polishEnabled && !testMode ? PolishPolicy.credential(settings: settings, apiKey: SecretStore.load("polish-api-key")) : ""
         polishAvailable = !polishKey.isEmpty
         polisher.begin(settings: settings, key: polishKey)
         setState(.starting); overlay.showOverlay()
@@ -121,6 +122,7 @@ final class TranscriptionManager {
             Task { @MainActor in
                 guard let self = self, self.session == token, self.client != nil, self.state.recordingState != .idle else { return }
                 self.finalGate.textReceived(at: ProcessInfo.processInfo.systemUptime)
+                if !text.isEmpty { self.latency.sinceStart("first_result") }
                 self.rawText = text
                 self.state.transcriptionText = text
                 self.state.overlayStatus = ""
@@ -231,6 +233,7 @@ final class TranscriptionManager {
         setState(.polishing)
         state.overlayStatus = ""
         let token = session
+        latency.cached(polisher.hasCachedResult(for: text))
         polisher.finish(text: text) { [weak self] result, polished in
             guard let self = self, self.session == token else { return }
             self.submit(result, polished: polished)
@@ -242,7 +245,13 @@ final class TranscriptionManager {
         let captured = target
         let captureDiagnostic = targetCapture.diagnostic
         let enter = sendEnter
+        delivery.allowFollowup = { [settings] in
+            guard settings.appRulesEnabled else { return true }
+            guard let bundle = NSWorkspace.shared.frontmostApplication?.bundleIdentifier else { return false }
+            return settings.rule(for: bundle)?.style != "terminal"
+        }
         let original = rawText
+        let isRadio = radioSession
         let displayOnly = radioDisplayOnly
         var historyID: String?
         var historyFailed = false
@@ -280,8 +289,22 @@ final class TranscriptionManager {
             else if let self = self, let notice = self.delivery.failureMessage {
                 self.state.feedback = notice
                 self.retainVisibleText(text, status: notice)
+            } else if !isRadio {
+                self?.showInputSent()
             }
         }
+    }
+    private func showInputSent() {
+        state.inputSent = true
+        overlay.showOverlay()
+        scheduleTimeout(seconds: 0.7, token: session) { [weak self] in
+            self?.dismissInputSent()
+        }
+    }
+    private func dismissInputSent() {
+        guard state.inputSent else { return }
+        state.inputSent = false
+        overlay.hideOverlay()
     }
     private func showInputFailure(_ text: String) {
         let message = L("Target changed or input failed. Focus an editable field and choose Retry input in 3 seconds from the menu. Text is kept in Recent text.", "目标已变化或输入失败。请点击可编辑的输入框，再从菜单选择「三秒后重试输入」。文字已保留在「最近文字」。")
@@ -313,6 +336,7 @@ final class TranscriptionManager {
     }
     func retryLast() {
         guard state.recordingState == .idle, !state.inputPending, !state.lastTranscript.isEmpty else { return }
+        dismissInputSent()
         updateSafeAfter = ProcessInfo.processInfo.systemUptime + 4.5
         let token = session, text = state.lastTranscript
         state.inputPending = true
@@ -351,6 +375,7 @@ final class TranscriptionManager {
         audio.onRMS = { [weak self] rms in
             Task { @MainActor in
                 guard let self = self, self.session == audioToken else { return }
+                self.latency.sinceStart("first_audio")
                 self.state.rms = rms
                 let speaking = rms >= 0.012
                 if self.speaking != speaking {
@@ -367,7 +392,9 @@ final class TranscriptionManager {
     private func prime() {
         guard state.recordingState == .idle, !state.inputPending, !primed, canRecord?() ?? true,
               AVCaptureDevice.authorizationStatus(for: .audio) == .authorized else { return }
+        dismissInputSent()
         delivery.cancel(); session = UUID()
+        latency = InputLatency()
         captureTarget(); primedAudio.removeAll(); primed = true
         audio.onAudioData = { [weak self] data in
             Task { @MainActor in
@@ -407,6 +434,7 @@ final class TranscriptionManager {
         polisher.cancel(); primed = false; primedAudio.removeAll(); testMode = false; sendEnter = false
         delivery.cancel(); audio.stopCapture(); audio.onAudioData = nil; audio.onRMS = nil; audio.onError = nil
         client?.disconnect(); client = nil
+        state.inputSent = false
         setState(.idle); overlay.hideOverlay(); state.transcriptionText = ""; state.overlayStatus = ""; state.rms = 0
     }
     private func setState(_ value: RecordingState) {

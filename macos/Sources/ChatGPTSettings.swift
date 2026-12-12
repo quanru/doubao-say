@@ -65,7 +65,7 @@ struct ChatGPTSettingsView: View {
     var body: some View {
         GroupBox {
             VStack(alignment: .leading, spacing: 12) {
-                Text(L("Use your ChatGPT plan for text polishing, vocabulary suggestions and polishing comparisons. Recognition still uses your selected speech service.", "使用 ChatGPT 套餐润色文字、整理词频和对比润色结果。语音识别仍由已选语音服务提供。"))
+                Text(L("Polishing, comparisons and vocabulary suggestions count toward ChatGPT usage. Speech recognition is unchanged.", "润色、对比和词频整理计入 ChatGPT 用量，语音识别服务不变。"))
                     .font(.callout).foregroundColor(.secondary)
                 if connection.busy { HStack { ProgressView().controlSize(.small); Text(L("Connecting…", "正在连接…")) } }
                 if !connection.snapshot.accounts.isEmpty {
@@ -103,7 +103,7 @@ struct ChatGPTSettingsView: View {
                 }
                 if connection.busy { Button(L("Cancel", "取消")) { connection.cancelSignIn() } }
                 if !connection.message.isEmpty { Text(connection.message).font(.callout).foregroundColor(.orange).accessibilityLabel(connection.message) }
-                Text(L("Credentials stay in this app's macOS Keychain. Requests count toward your ChatGPT usage; dictation still falls back to the original after five seconds.", "凭据保存在本应用的 macOS 钥匙串中。请求计入 ChatGPT 用量；听写润色超过五秒仍回退原文。"))
+                Text(L("Credentials stay in Keychain.", "凭据保存在系统钥匙串。"))
                     .font(.caption).foregroundColor(.secondary)
             }.frame(maxWidth: .infinity, alignment: .leading).padding(8)
         } label: { Label(L("ChatGPT plan", "ChatGPT 套餐"), systemImage: "person.crop.circle") }

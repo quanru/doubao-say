@@ -19,6 +19,7 @@ class OverlayStatusTest(TestCase):
         overlay = SimpleNamespace(
             _show=Mock(), _set_text=Mock(), _waveform=Mock(),
             _error_actions=Mock(), _error_open=None, _hide=Mock(),
+            _panel=Mock(), _label=Mock(), _stop_ticker=Mock(),
         )
         open_settings = Mock()
 

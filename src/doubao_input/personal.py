@@ -7,6 +7,7 @@ from pathlib import Path
 import re
 import sqlite3
 import time
+from threading import Lock
 import unicodedata
 import uuid
 
@@ -63,6 +64,9 @@ class PersonalStore:
     def __init__(self, path=None, *, clock=time.time):
         self.path = Path(path or config_dir() / "doubao-say/personal.sqlite3")
         self.clock = clock
+        self._cache_lock = Lock()
+        self._frequencies = None
+        self._epoch = 0
 
     @contextmanager
     def database(self):
@@ -121,10 +125,14 @@ class PersonalStore:
             db.execute("INSERT INTO history VALUES (?,?,?,?,?,?)", (identifier, self.clock(), original, output, bool(polished), status))
         return identifier
 
-    def status(self, identifier, status):
+    def finish_input(self, identifier, status, timings=None):
+        """Commit the outcome and its timings together, respecting history deletion."""
         if identifier:
             with self.database() as db:
-                db.execute("UPDATE history SET status=? WHERE id=?", (status, identifier))
+                updated = db.execute("UPDATE history SET status=? WHERE id=?", (status, identifier))
+                if updated.rowcount and timings is not None:
+                    db.execute("INSERT OR REPLACE INTO input_timings VALUES (?,?)",
+                               (identifier, json.dumps(timings)))
 
     def history(self, limit=100):
         with self.database() as db:
@@ -136,11 +144,12 @@ class PersonalStore:
             db.execute("DELETE FROM history")
             db.execute("DELETE FROM confirmed_history")
             db.execute("DELETE FROM input_timings")
+        self.release_statistics()
 
-    def save_timings(self, identifier, values):
-        if identifier:
-            with self.database() as db:
-                db.execute("INSERT OR REPLACE INTO input_timings SELECT ?,? WHERE EXISTS (SELECT 1 FROM history WHERE id=?)", (identifier, json.dumps(values), identifier))
+    def release_statistics(self):
+        with self._cache_lock:
+            self._epoch += 1
+            self._frequencies = None
 
     def timings(self, identifier):
         with self.database() as db:
@@ -181,9 +190,46 @@ class PersonalStore:
         return selected[:200]
 
     def candidates(self, limit=120):
-        counts, spellings = Counter(), {}
+        # Release SQLite before segmentation. Cache one bounded aggregate until
+        # the vocabulary panel closes. Rebuild on correction, expiry or deletion.
+        with self._cache_lock:
+            epoch, cache = self._epoch, self._frequencies
+            self._frequencies = None
         with self.database() as db:
-            for (output,) in db.execute("SELECT COALESCE(confirmed_history.text, history.output) FROM history LEFT JOIN confirmed_history ON history.id=confirmed_history.history_id WHERE confirmed_history.text IS NOT NULL OR (polished=1 AND status IN ('sent','attempted'))"):
-                for term in terms(output):
-                    key = term.casefold(); counts[key] += 1; spellings.setdefault(key, term)
-        return sorted([(spellings[key], count) for key, count in counts.items() if count >= 2], key=lambda item: (-item[1], -len(item[0]), item[0]))[:limit]
+            rows = db.execute("""SELECT id, confirmed_history.text, history.output
+                FROM history LEFT JOIN confirmed_history ON history.id=confirmed_history.history_id
+                WHERE confirmed_history.text IS NOT NULL OR (polished=1 AND status IN ('sent','attempted'))
+                ORDER BY history.rowid""").fetchall()
+        keys = [(identifier, hash(confirmed)) for identifier, confirmed, _ in rows]
+        if cache and keys[:len(cache[0])] == cache[0]:
+            previous, counts, spellings = cache
+            rows = rows[len(previous):]
+        else:
+            counts, spellings = Counter(), {}
+        for _, confirmed, output in rows:
+            for term in terms(confirmed or output):
+                key = term.casefold()
+                counts[key] += 1
+                spellings.setdefault(key, term)
+        result = [(spellings[key], count) for key, count in counts.items() if count >= 2]
+        result.sort(key=lambda item: (-item[1], -len(item[0]), item[0]))
+        with self._cache_lock:
+            if epoch == self._epoch and len(counts) <= 100_000:
+                self._frequencies = keys, counts, spellings
+        return result[:limit]
+
+    def correction_stats(self):
+        """Observed matches after confirmation, not a claim about model intent."""
+        from doubao_input.personal_corrections import term_pattern
+        memories = self.corrections()
+        with self.database() as db:
+            rows = db.execute("""SELECT created, original, output FROM history
+                WHERE polished=1 AND status IN ('sent','attempted')""").fetchall()
+        stats = {}
+        for item in memories:
+            source = term_pattern(item["recognized"])
+            target = term_pattern(item["corrected"])
+            matches = [out for created, raw, out in rows
+                       if created > item["created"] and source.search(raw)]
+            stats[item["key"]] = (sum(bool(target.search(out)) for out in matches), len(matches))
+        return stats

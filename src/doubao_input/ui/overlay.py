@@ -6,7 +6,6 @@ until the next animation frame.
 """
 from __future__ import annotations
 
-import array
 import logging
 import math
 import threading
@@ -18,17 +17,16 @@ from typing import TYPE_CHECKING
 from doubao_input.ui.x11_stacking import X11Stacking
 from doubao_input.i18n import tr
 from doubao_input.ui.voice_motion import VoiceMotion
-from doubao_input.ui.waveform import draw_waveform
 from doubao_input.product import VERSION
 from doubao_input.trigger.backend import trigger_backend
 
-import cairo
 import gi
 
 gi.require_version("Gtk", "4.0")
 gi.require_version("Gdk", "4.0")
 gi.require_version("Pango", "1.0")
 from gi.repository import Gdk, GLib, Gtk, Pango  # type: ignore
+from doubao_input.ui.overlay_render import hex_to_rgb, render_waveform
 
 try:
     gi.require_version("Gtk4LayerShell", "1.0")
@@ -49,9 +47,7 @@ CORNER_PX = 12
 
 CANVAS_WIDTH = 368
 CANVAS_HEIGHT = 31
-TICK_MS = 16
-PEAK_DECAY_DB_PER_SECOND = 6.0
-RMS_FLOOR_DB = -48.0
+TICK_MS = 33
 
 DEFAULT_THEME = {
     "accent": "#7aa2f7",
@@ -65,7 +61,7 @@ DEFAULT_THEME = {
 
 STATE_BORDER_KEYS = {
     "idle": "muted",
-    "starting": "red",
+    "starting": "yellow",
     "recording": "accent",
     "stopping": "yellow",
 }
@@ -100,11 +96,10 @@ class Overlay:
         self._audio_lock = threading.Lock()
         self._latest_rms = 0.0
         self._latest_rms_at = time.monotonic()
-        self._peak_db = RMS_FLOOR_DB
-        self._meter_db = RMS_FLOOR_DB
-        self._last_peak_tick = time.monotonic()
+        self._last_frame_at = time.monotonic()
         self._motion = VoiceMotion()
 
+        self._result_timer = None
         self._ticker_src: int | None = None
         self._status_text = ""
         self._status_priority = False
@@ -128,6 +123,59 @@ class Overlay:
     def show(self, status: str | None = None) -> None:
         self._run_on_main(self._show, status or tr("Listening…", "聆听中…"))
 
+    @property
+    def result_visible(self):
+        return self._result_timer is not None
+
+    def show_result(self, status: str) -> None:
+        self._run_on_main(self._show_result, status)
+
+    def _show_result(self, status):
+        # Delivery events never replace an actionable service error.
+        if self.error_visible:
+            return
+        results = {
+            "attempted": (tr("Input sent", "已发送输入操作"), "object-select-symbolic", 700),
+            "copied": (tr("Copied", "已复制"), "edit-copy-symbolic", 1100),
+            "failed": (tr("Input failed · text kept", "输入失败 · 文字已保留"), "dialog-warning-symbolic", 2200),
+            "target_changed": (tr("Window changed · text kept", "窗口已切换 · 文字已保留"), "dialog-warning-symbolic", 2200),
+            "enter_skipped": (tr("Enter skipped · check the text", "未发送回车 · 请检查文字"), "dialog-warning-symbolic", 2000),
+        }
+        if status not in results:
+            self._hide()
+            return
+        title, icon, duration = results[status]
+        self._show(title)
+        self._stop_ticker()
+        self._waveform.set_visible(False)
+        self._label.set_visible(False)
+        self._status_row.set_vexpand(True)
+        self._status_row.set_valign(Gtk.Align.CENTER)
+        self._status_row.set_halign(Gtk.Align.CENTER)
+        self._status_label.set_hexpand(False)
+        self._result_icon.set_from_icon_name(icon)
+        self._result_icon.set_visible(True)
+        self._panel.add_css_class("success" if status in ("attempted", "copied") else "warning")
+
+        def dismiss():
+            self._result_timer = None
+            self._hide()
+            return GLib.SOURCE_REMOVE
+
+        self._result_timer = GLib.timeout_add(duration, dismiss)
+
+    def _clear_result(self):
+        if self._result_timer is not None:
+            GLib.source_remove(self._result_timer)
+            self._result_timer = None
+        if self._panel is not None:
+            self._panel.remove_css_class("success")
+            self._panel.remove_css_class("warning")
+            self._result_icon.set_visible(False)
+            self._label.set_visible(True)
+            self._status_row.set_vexpand(False)
+            self._status_row.set_valign(Gtk.Align.FILL)
+
     def show_error(self, status: str, detail: str, open_settings) -> None:
         """Keep a service failure visible until the user chooses an action."""
         self._run_on_main(self._show_error, status, detail, open_settings)
@@ -135,6 +183,11 @@ class Overlay:
     def _show_error(self, status: str, detail: str, open_settings) -> None:
         self._show(status)
         self._set_text(detail)
+        self._stop_ticker()
+        self._panel.add_css_class("service-error")
+        self._label.set_single_line_mode(False)
+        self._label.set_wrap(True)
+        self._label.set_ellipsize(Pango.EllipsizeMode.NONE)
         self._waveform.set_visible(False)
         self._error_open = open_settings
         self._error_actions.set_visible(True)
@@ -143,6 +196,10 @@ class Overlay:
         self._error_open = None
         if self._error_actions is not None:
             self._error_actions.set_visible(False)
+            self._panel.remove_css_class("service-error")
+            self._label.set_wrap(False)
+            self._label.set_single_line_mode(True)
+            self._label.set_ellipsize(Pango.EllipsizeMode.START)
         if self._waveform is not None:
             self._waveform.set_visible(True)
 
@@ -159,6 +216,9 @@ class Overlay:
     def _show_polishing(self, text: str) -> None:
         self._show(tr("Polishing…", "润色中"))
         self._polishing_since = time.monotonic()
+        self._stop_ticker()
+        self._arm_ticker()
+        self._panel.add_css_class("polishing")
         self._waveform.set_visible(False)
         self._status_label.set_xalign(0.5)
         self._status_label.set_hexpand(False)
@@ -174,6 +234,7 @@ class Overlay:
     def _clear_polishing(self) -> None:
         self._polishing_since = None
         if self._status_row is not None:
+            self._panel.remove_css_class("polishing")
             self._status_label.set_xalign(0.5)
             self._status_label.set_hexpand(True)
             self._status_row.set_halign(Gtk.Align.FILL)
@@ -216,10 +277,6 @@ class Overlay:
         with self._audio_lock:
             self._latest_rms = level
             self._latest_rms_at = time.monotonic()
-            db = _linear_to_db(level)
-            self._meter_db = db
-            if db > self._peak_db:
-                self._peak_db = db
 
     def on_keystroke(self) -> None:
         """Keep the legacy hook; fresh text is already visible immediately."""
@@ -240,6 +297,7 @@ class Overlay:
 
     def _show(self, status: str) -> None:
         self._ensure_window()
+        self._clear_result()
         self._clear_polishing()
         self._clear_error()
         self._text = ""
@@ -252,6 +310,7 @@ class Overlay:
         self._arm_ticker()
 
     def _hide(self) -> None:
+        self._clear_result()
         self._clear_polishing()
         self._clear_error()
         self._motion = VoiceMotion()
@@ -260,14 +319,10 @@ class Overlay:
         if self._window is not None and self._visible:
             self._window.set_visible(False)
             self._visible = False
-        if self._ticker_src is not None:
-            GLib.source_remove(self._ticker_src)
-            self._ticker_src = None
+        self._stop_ticker()
         with self._audio_lock:
             self._latest_rms = 0.0
             self._latest_rms_at = time.monotonic()
-            self._peak_db = RMS_FLOOR_DB
-            self._meter_db = RMS_FLOOR_DB
 
     def _set_text(self, text: str) -> None:
         grew = len(text) > len(self._text)
@@ -406,11 +461,14 @@ class Overlay:
         if self._update_info:
             self._set_update(self._update_info)
 
-        self._status_label = Gtk.Label()
+        self._status_label = Gtk.Label(wrap=True, justify=Gtk.Justification.CENTER)
         self._status_label.add_css_class("doubao-overlay-label")
         self._status_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
         self._status_row.set_halign(Gtk.Align.FILL)
         self._status_label.set_hexpand(True)
+        self._result_icon = Gtk.Image(visible=False)
+        self._result_icon.set_pixel_size(19)
+        self._status_row.append(self._result_icon)
         self._status_row.append(self._status_label)
         for glyph in ("✦", "✧", "✦"):
             star = Gtk.Label(label=glyph, visible=False)
@@ -419,6 +477,8 @@ class Overlay:
         panel.append(self._status_row)
 
         label = Gtk.Label()
+        label.set_max_width_chars(42)
+        label.set_wrap_mode(Pango.WrapMode.WORD_CHAR)
         label.set_xalign(0.5)
         label.set_yalign(0.5)
         label.set_justify(Gtk.Justification.CENTER)
@@ -426,6 +486,7 @@ class Overlay:
         label.set_ellipsize(Pango.EllipsizeMode.START)
         label.set_hexpand(True)
         label.add_css_class("doubao-overlay-label")
+        label.add_css_class("transcript")
         panel.append(label)
         error_actions = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
         error_actions.set_halign(Gtk.Align.CENTER)
@@ -456,7 +517,7 @@ class Overlay:
         win.get_style_context().add_provider(
             self._css_provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION
         )
-        for widget in (self._status_row, self._status_label, self._hint_label, label):
+        for widget in (self._status_row, self._status_label, self._hint_label, self._result_icon, label):
             widget.get_style_context().add_provider(
                 self._css_provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
         win.set_child(panel)
@@ -467,7 +528,7 @@ class Overlay:
             return
         border_key = STATE_BORDER_KEYS.get(self._state, "muted")
         border = self._theme[border_key]
-        background = _hex_to_rgb(self._theme["background"])
+        background = hex_to_rgb(self._theme["background"])
         css = f"""
             window.doubao-overlay {{
                 background: transparent;
@@ -475,11 +536,36 @@ class Overlay:
             .doubao-overlay-panel {{
                 color: {self._theme['bright_foreground']};
                 background-color: rgba(
-                    {background[0]}, {background[1]}, {background[2]}, 0.85
+                    {background[0]}, {background[1]}, {background[2]}, 0.95
                 );
                 border: 1px solid {border};
                 border-radius: {CORNER_PX}px;
                 padding: 5px 15px 4px 15px;
+            }}
+            .doubao-overlay-panel.success {{
+                border-color: {self._theme["green"]};
+            }}
+            .doubao-overlay-panel.warning {{
+                border-color: {self._theme["yellow"]};
+            }}
+            .doubao-overlay-panel.service-error {{
+                border-color: {self._theme["red"]};
+            }}
+            .doubao-overlay-panel.polishing {{
+                border-color: {self._theme["accent"]};
+            }}
+            .success image {{
+                color: {self._theme["green"]};
+            }}
+            .warning image {{
+                color: {self._theme["yellow"]};
+            }}
+            .service-error .doubao-overlay-label {{
+                margin: 3px 0;
+            }}
+            .doubao-overlay-label.transcript {{
+                font-weight: 400;
+                font-size: 13px;
             }}
             .polishing-status {{
                 color: {self._theme['accent']};
@@ -489,14 +575,14 @@ class Overlay:
                 color: {self._theme['accent']};
             }}
             .doubao-polish-hint {{
-                font-size: 10px;
+                font-size: 12px;
                 margin-top: 6px;
-                opacity: 0.7;
+                opacity: 0.88;
             }}
             .doubao-overlay-label {{
                 color: {self._theme['bright_foreground']};
                 font-size: 12px;
-                font-weight: 500;
+                font-weight: 600;
                 min-height: 17px;
             }}
         """
@@ -514,11 +600,16 @@ class Overlay:
         # Live text is already visible here; a tooltip creates a second bubble.
         self._label.set_tooltip_text(None)
 
+    def _stop_ticker(self):
+        if self._ticker_src is not None:
+            GLib.source_remove(self._ticker_src)
+            self._ticker_src = None
+
     def _arm_ticker(self) -> None:
-        if self._ticker_src is None and self._visible:
-            self._last_peak_tick = time.monotonic()
+        if self._ticker_src is None and self._visible and not self.error_visible and not self.result_visible:
+            self._last_frame_at = time.monotonic()
             self._ticker_src = GLib.timeout_add(
-                250 if self.reduced_motion else (33 if self.waveform_style == "basketball" else TICK_MS),
+                250 if self.reduced_motion else (80 if self._polishing_since is not None else TICK_MS),
                 self._tick)
 
     def _tick(self) -> bool:
@@ -527,8 +618,8 @@ class Overlay:
             return GLib.SOURCE_REMOVE
 
         now = time.monotonic()
-        elapsed = max(0.0, now - self._last_peak_tick)
-        self._last_peak_tick = now
+        elapsed = max(0.0, now - self._last_frame_at)
+        self._last_frame_at = now
         if self._polishing_since is not None:
             age = now - self._polishing_since
             for index, star in enumerate(self._sparkles):
@@ -539,16 +630,6 @@ class Overlay:
             return GLib.SOURCE_CONTINUE
         with self._audio_lock:
             since_sample = max(0.0, now - self._latest_rms_at)
-            current_db = max(
-                RMS_FLOOR_DB,
-                _linear_to_db(self._latest_rms)
-                - PEAK_DECAY_DB_PER_SECOND * since_sample,
-            )
-            self._meter_db = current_db
-            self._peak_db = max(
-                current_db,
-                self._peak_db - PEAK_DECAY_DB_PER_SECOND * elapsed,
-            )
             rms = self._latest_rms
         self._motion.advance(rms, since_sample, elapsed)
         self._render_canvas()
@@ -558,21 +639,8 @@ class Overlay:
         if self._canvas is None:
             return
         try:
-            surface = cairo.ImageSurface(
-                cairo.FORMAT_ARGB32, CANVAS_WIDTH, CANVAS_HEIGHT
-            )
-            cr = cairo.Context(surface)
-            cr.set_operator(cairo.OPERATOR_CLEAR)
-            cr.paint()
-            cr.set_operator(cairo.OPERATOR_OVER)
-
-            accent = _hex_to_unit_rgb(self._theme["accent"])
-            foreground = _hex_to_unit_rgb(self._theme["bright_foreground"])
-            draw_waveform(cr, self.waveform_style, self._motion,
-                          CANVAS_WIDTH, CANVAS_HEIGHT, accent, foreground,
-                          reduced_motion=self.reduced_motion)
-
-            texture = _image_surface_to_texture(surface)
+            texture = render_waveform(self.waveform_style, self._motion,
+                                      CANVAS_WIDTH, CANVAS_HEIGHT, self._theme, self.reduced_motion)
             self._canvas.set_paintable(texture)
             self._canvas_texture = texture
         except Exception:
@@ -603,39 +671,3 @@ def _valid_hex_color(value: str) -> bool:
     except ValueError:
         return False
     return True
-
-
-def _hex_to_rgb(value: str) -> tuple[int, int, int]:
-    channels = tuple(int(value[i : i + 2], 16) for i in (1, 3, 5))
-    return channels  # type: ignore[return-value]
-
-
-def _hex_to_unit_rgb(value: str) -> tuple[float, float, float]:
-    return tuple(channel / 255 for channel in _hex_to_rgb(value))
-
-
-def _linear_to_db(value: float) -> float:
-    if value <= 0:
-        return RMS_FLOOR_DB
-    return max(RMS_FLOOR_DB, 20.0 * math.log10(value))
-
-
-def _db_to_normalized(value: float) -> float:
-    return max(0.0, min(1.0, (value - RMS_FLOOR_DB) / -RMS_FLOOR_DB))
-
-
-def _image_surface_to_texture(surface: cairo.ImageSurface) -> Gdk.Texture:
-    width = surface.get_width()
-    height = surface.get_height()
-    stride = surface.get_stride()
-    data = array.array("B", surface.get_data())
-    # Cairo ARGB32 is native-endian BGRA on this machine; Gdk expects RGBA.
-    for index in range(0, len(data), 4):
-        data[index], data[index + 2] = data[index + 2], data[index]
-    return Gdk.MemoryTexture.new(
-        width,
-        height,
-        Gdk.MemoryFormat.R8G8B8A8_PREMULTIPLIED,
-        GLib.Bytes.new(bytes(data)),
-        stride,
-    )

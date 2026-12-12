@@ -12,15 +12,13 @@ from doubao_input.i18n import set_language, tr
 from doubao_input.ui.control_window import ControlWindow
 from doubao_input.ui.setup_actions import SetupActions
 from doubao_input.updates import UpdateInfo
-from doubao_input.settings import Settings
 
 
 def main():
     Gtk.init()
     summary = {"asr_provider": "volcengine"}
     actions = SetupActions(lambda: None, lambda: None, lambda: None, lambda: False,
-                           summary=lambda: summary,
-                           polish_settings=lambda: Settings(polish_enabled=True))
+                           summary=lambda: summary)
     for language in ("en", "zh_CN"):
         set_language(language)
         control = ControlWindow(AppState(), lambda: None, lambda: None,
@@ -37,6 +35,10 @@ def main():
             control._stack.set_visible_child_name(name)
             assert control._stack.get_visible_child_name() == name
             assert control._step_label.get_text() == control._page_titles[name]
+            assert control._counter.get_text() == f"{index + 1} / 4"
+            assert control._progress.get_fraction() == (index + 1) / 4
+            assert control._start_button.get_visible() == (name == "voice")
+            assert not control._start_button.is_ancestor(control._scroll)
             assert control._back_button.get_sensitive() == (index > 0)
             expected_next = index < len(control._pages) - 1
             if name == "account":
@@ -54,6 +56,13 @@ def main():
                         language, name, width, bounds.get_x(), bounds.get_width())
         control._stack.set_visible_child_name("microphone")
         assert control._step_label.get_text() == tr("Microphone", "麦克风")
+        summary["microphone_active"] = True
+        control.refresh()
+        assert not control._back_button.get_sensitive() and not control._next_button.get_sensitive()
+        assert not control._mic_button.get_sensitive()
+        summary.update(microphone_active=False, microphone_ok=True)
+        control.refresh()
+        assert control._next_button.get_sensitive() and control._mic_button.get_sensitive()
         control.destroy()
         print(f"PASS: {language} four pages, fixed three-part navigation at 400/609/680 px")
 
