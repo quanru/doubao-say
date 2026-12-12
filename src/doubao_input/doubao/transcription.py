@@ -22,13 +22,13 @@ from doubao_input.doubao.audio_capture import AudioCapture, StandbyMicrophone
 from doubao_input.doubao.config import STOP_SAFETY_TIMEOUT
 from doubao_input.doubao.params_store import ASRParams, ParamsStore
 from doubao_input.i18n import tr
+from doubao_input.doubao.preroll import PreRoll
 
 # Minimum press duration to be treated as a real PTT (vs accidental tap).
 MIN_PRESS_DURATION = 0.15  # seconds
 # Doubao sends several corrections after release. Commit only once that result
 # stream has stayed quiet briefly, matching the current upstream client.
 FINAL_RESULT_QUIET_PERIOD = 0.5
-MAX_PREROLL_BYTES = 2 * 16000 * 2
 
 logger = logging.getLogger(__name__)
 
@@ -55,8 +55,7 @@ class TranscriptionManager:
         self._stopped_at = None
         self._prime_lock = threading.Lock()
         self._priming = False
-        self._primed_audio = []
-        self._primed_bytes = 0
+        self._preroll = PreRoll()
         self._audio_generation = 0
         self._audio_ready = False
         self._asr_open = False
@@ -122,8 +121,9 @@ class TranscriptionManager:
             self._audio_generation += 1
             self._priming = True
             self._audio_ready = True  # Radio receiver already owns an active capture.
-            self._primed_audio = [pre_roll]
-            self._primed_bytes = len(pre_roll)
+            self._preroll.clear()
+            self._preroll.append(pre_roll)
+        self._trace("capture_requested")
         self._start_recording()
 
     def prime_recording(self) -> bool:
@@ -138,8 +138,8 @@ class TranscriptionManager:
             self._audio_ready = False
             audio_generation = self._audio_generation
             self._priming = True
-            self._primed_audio = []
-            self._primed_bytes = 0
+            self._preroll.clear()
+        self._trace("capture_requested")
         try:
             self.audio_capture.start(
                 on_audio_data=lambda data: self._capture_audio(audio_generation, data),
@@ -179,13 +179,11 @@ class TranscriptionManager:
             if generation != self._audio_generation or not data:
                 return
             first_block = not self._audio_ready
+            if first_block:
+                self._trace("first_audio")
             self._audio_ready = True
             if self._priming:
-                chunk = bytes(data)
-                self._primed_audio.append(chunk)
-                self._primed_bytes += len(chunk)
-                while self._primed_bytes > MAX_PREROLL_BYTES and self._primed_audio:
-                    self._primed_bytes -= len(self._primed_audio.pop(0))
+                self._preroll.append(data)
                 return
         self.asr_client.send_audio(data)
         if first_block:
@@ -201,10 +199,7 @@ class TranscriptionManager:
 
     def _commit_primed_audio(self) -> None:
         with self._prime_lock:
-            for chunk in self._primed_audio:
-                self.asr_client.send_audio(chunk)
-            self._primed_audio = []
-            self._primed_bytes = 0
+            self._preroll.commit(self.asr_client.send_audio)
             self._priming = False
 
     def discard_primed_audio(self) -> None:
@@ -212,8 +207,7 @@ class TranscriptionManager:
             was_priming = self._priming
             self._audio_generation += 1
             self._priming = False
-            self._primed_audio = []
-            self._primed_bytes = 0
+            self._preroll.clear()
         if was_priming and self.app_state.recording_state == RecordingState.IDLE:
             self.audio_capture.stop()
 
@@ -462,8 +456,7 @@ class TranscriptionManager:
         self.awaiting_final_result = False
         with self._prime_lock:
             self._priming = False
-            self._primed_audio = []
-            self._primed_bytes = 0
+            self._preroll.clear()
         self.audio_capture.stop()
         self.asr_client.disconnect()
         self._set_state(RecordingState.IDLE)

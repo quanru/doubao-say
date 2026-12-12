@@ -3,7 +3,11 @@ import AVFoundation
 
 // Dependencies are inert: no microphone, permissions, credentials or real input.
 enum RecognitionProvider { case doubao, volcengine, deepgram; var rawValue: String { "synthetic" } }
-struct MacSettings { var provider: RecognitionProvider = .doubao; var polishEnabled = false; var inputMethod = "clipboard"; var microphoneID = "" }
+struct ApplicationRule { var style = "default" }
+struct MacSettings {
+    var appRulesEnabled = false
+    func rule(for bundle: String?) -> ApplicationRule? { nil }
+    var provider: RecognitionProvider = .doubao; var polishEnabled = false; var inputMethod = "clipboard"; var microphoneID = "" }
 @MainActor final class SettingsStore { static let shared = SettingsStore(); var value = MacSettings() }
 enum PolishPolicy { static func credential(settings: MacSettings, apiKey: @autoclosure () -> String?) -> String { apiKey() ?? "" } }
 enum SecretStore { static func load(_ key: String) -> String? { nil } }
@@ -24,6 +28,7 @@ struct InputTarget {
     static func capture() -> InputTarget? { available ? InputTarget() : nil }
 }
 @MainActor final class PasteHelper {
+    var allowFollowup: () -> Bool = { true }
     var diagnostic = "Synthetic delivery diagnostic"
     var usedClipboard = false
     var failureMessage: String? { Self.failImmediately ? "Synthetic target unavailable" : nil }
@@ -54,6 +59,7 @@ final class HotkeyManager {
     func start() {}
 }
 @MainActor final class PolishCoordinator {
+    func hasCachedResult(for text: String) -> Bool { false }
     var onPreview: ((String, Bool) -> Void)?; var onProgress: ((String) -> Void)?
     func begin(settings: MacSettings, key: String) {}
     func update(text: String, speaking: Bool) {}
@@ -270,8 +276,8 @@ final class PersonalDataStore {
         precondition(PasteHelper.events.count == pasteCount, "Cancelled text must never be pasted")
         cancelledManager.cancel()
         print("PASS: cancelled finalization immediately allows another recording and rejects stale ASR callbacks")
-        let recoveredState = AppState(), recoveredHotkey = HotkeyManager()
-        let recoveredManager = TranscriptionManager(appState: recoveredState, overlayPanel: OverlayPanel(), hotkeyManager: recoveredHotkey)
+        let recoveredState = AppState(), recoveredHotkey = HotkeyManager(), recoveredOverlay = OverlayPanel()
+        let recoveredManager = TranscriptionManager(appState: recoveredState, overlayPanel: recoveredOverlay, hotkeyManager: recoveredHotkey)
         recoveredManager.start()
         InputTarget.available = false
         recoveredHotkey.onHotkeyEvent?(.prime)
@@ -290,6 +296,11 @@ final class PersonalDataStore {
         PasteHelper.pending?(true)
         precondition(PasteHelper.targetAvailable, "A primed session must use the recovered target on its first recording: state=\(recoveredState.recordingState), diagnostic=\(recoveredState.inputDiagnostic), last=\(recoveredState.lastTranscript)")
         precondition(recoveredState.inputDiagnostic.contains("capture=recovered"))
+        precondition(recoveredState.inputSent && recoveredOverlay.isVisible && !recoveredState.inputPending)
+        recoveredHotkey.onHotkeyEvent?(.start)
+        RunLoop.current.run(until: Date().addingTimeInterval(0.85))
+        precondition(recoveredState.isRecording && recoveredOverlay.isVisible && !recoveredState.inputSent,
+                     "The previous result must not hide a new recording")
         recoveredManager.cancel()
         print("PASS: actual transcription controller preserves focus recovery across prime/start and reports its capture diagnostic; no real input")
         func pump() { RunLoop.current.run(until: Date().addingTimeInterval(0.08)) }

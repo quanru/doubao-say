@@ -7,30 +7,32 @@ import subprocess
 import sys
 
 
-def read_screen_context(transcript):
-    # libatspi can abort when a desktop session loses its accessibility bus.
+def capture_window(pid):
+    # Run AT-SPI out of process because libatspi can abort on bus loss.
     try:
         result = subprocess.run([sys.executable, str(Path(__file__).resolve())],
-            input=transcript[:4096].encode(), stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=0.35)
-        return json.loads(result.stdout) if result.returncode == 0 else ("", "")
+            input=str(pid).encode(), stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=0.35)
+        return json.loads(result.stdout) if result.returncode == 0 else {}
     except (OSError, ValueError, subprocess.TimeoutExpired):
-        return "", ""
+        return {}
 
 
-def snapshot(desktop, api, transcript):
+def snapshot(desktop, api, pid):
     for app in range(min(desktop.get_child_count(), 100)):
         application = desktop.get_child_at_index(app)
+        if application is None or application.get_process_id() != pid:
+            continue
         for index in range(min(application.get_child_count(), 32)):
             window = application.get_child_at_index(index)
             if window is None:
                 continue
             window.clear_cache()
             if window.get_state_set().contains(api.StateType.ACTIVE):
-                return window_text(window, api, transcript)
-    return "", ""
+                return window_text(window, api)
+    return {}
 
 
-def window_text(window, api, transcript):
+def window_text(window, api):
     queue = deque([window])
     candidates = {}
     controls = {api.Role.MENU_BAR, api.Role.MENU, api.Role.TOOL_BAR, api.Role.SCROLL_BAR}
@@ -38,7 +40,11 @@ def window_text(window, api, transcript):
         if not queue:
             break
         node = queue.popleft()
-        if node is None or node.get_role() in controls | {api.Role.PASSWORD_TEXT}:
+        if node is not None and node.get_role() == api.Role.PASSWORD_TEXT:
+            if node.get_state_set().contains(api.StateType.FOCUSED):
+                return {}
+            continue
+        if node is None or node.get_role() in controls:
             continue
         state = node.get_state_set()
         if not state.contains(api.StateType.SHOWING):
@@ -65,10 +71,10 @@ def window_text(window, api, transcript):
                     candidates[line] = max(priority, candidates.get(line, 0))
         for index in range(min(node.get_child_count(), 160 - len(queue))):
             queue.append(node.get_child_at_index(index))
-    return select_context(transcript, candidates, include_spelling=True)
+    return bounded_candidates(candidates)
 
 
-def select_context(transcript, candidates, *, include_spelling=False):
+def bounded_candidates(candidates):
     # Reserve the local text budget for focus before considering window labels.
     lines = []
     remaining = 1200
@@ -77,25 +83,26 @@ def select_context(transcript, candidates, *, include_spelling=False):
             continue
         lines.append(line)
         remaining -= len(line)
+    return {line: candidates[line] for line in lines}
+
+
+def select_context(transcript, candidates):
+    """Return ranked hints only. A matching pronunciation never replaces speech."""
+    from doubao_input.personal import STOP_WORDS
+
+    lines = bounded_candidates(candidates)
+    if not lines:
+        return ""
     han = sorted(set(re.findall(r"[\u3400-\u9fff]", transcript + "".join(lines))))
     sounds = {}
-    if han and lines:
+    if han:
         try:
             result = subprocess.run(["uconv", "-x", "Han-Latin; Latin-ASCII; Lower"],
-                input="\n".join(han), capture_output=True, text=True, timeout=1)
+                input="\n".join(han), capture_output=True, text=True, timeout=0.25)
             if result.returncode == 0:
                 sounds = dict(zip(han, result.stdout.splitlines()))
         except (OSError, subprocess.TimeoutExpired):
             pass
-
-    if include_spelling:
-        utterance = re.fullmatch(r"([\u3400-\u9fff]{2,6})([。！？.!?…]*)", transcript)
-        if utterance and all(c in sounds for c in utterance[1]):
-            reading = [sounds[c] for c in utterance[1]]
-            spellings = [line for line in lines if len(line) == len(reading)
-                         and [sounds.get(c) for c in line] == reading]
-            if len(spellings) == 1:
-                return "", spellings[0] + utterance[2]
 
     def fuzzy(syllable):
         if syllable.startswith(("zh", "ch", "sh")):
@@ -107,14 +114,18 @@ def select_context(transcript, candidates, *, include_spelling=False):
     fuzzy_sounds = {c: fuzzy(sound) for c, sound in sounds.items()}
 
     def terms(value):
-        words = set(re.findall(r"[a-z0-9]{2,}", value.casefold()))
+        words = {word for word in re.findall(r"[a-z0-9]{2,}", value.casefold())
+                 if not word.isdigit() and word not in STOP_WORDS}
         for phrase in re.findall(r"[a-z0-9]+(?:[ -]+[a-z0-9]+)+", value.casefold()):
             tokens = re.split(r"[ -]+", phrase)
-            words.update(a + b for a, b in zip(tokens, tokens[1:]))
+            words.update(a + b for a, b in zip(tokens, tokens[1:])
+                         if a not in STOP_WORDS and b not in STOP_WORDS and not (a + b).isdigit())
         pairs = set()
         fuzzy_pairs = set()
         for run in re.findall(r"[\u3400-\u9fff]+", value):
             for a, b in zip(run, run[1:]):
+                if a + b in STOP_WORDS:
+                    continue
                 words.add(a + b)
                 if a in sounds and b in sounds:
                     pairs.add((sounds[a], sounds[b]))
@@ -125,12 +136,12 @@ def select_context(transcript, candidates, *, include_spelling=False):
     ranked = []
     for line in lines:
         literal, phonetic, approximate = terms(line)
-        score = 3 * len(words & literal) + len(pairs & phonetic) + len(fuzzy_pairs & approximate) + candidates[line]
+        score = 3 * len(words & literal) + len(pairs & phonetic) + len(fuzzy_pairs & approximate)
         if score:
-            ranked.append((score, line))
+            ranked.append((score + candidates[line], line))
     ranked.sort(key=lambda row: -row[0])
     selected = "\n".join(line for _, line in ranked[:3])[:300]
-    return (selected, "") if include_spelling else selected
+    return selected
 
 
 if __name__ == "__main__":
@@ -139,4 +150,4 @@ if __name__ == "__main__":
     import gi
     gi.require_version("Atspi", "2.0")
     from gi.repository import Atspi
-    print(json.dumps(snapshot(Atspi.get_desktop(0), Atspi, sys.stdin.buffer.read().decode())))
+    print(json.dumps(snapshot(Atspi.get_desktop(0), Atspi, int(sys.stdin.buffer.read()))))

@@ -6,8 +6,9 @@ from doubao_input.doubao.devices import microphones
 from doubao_input.i18n import tr
 from doubao_input.ui.setup_actions import SetupActions
 from doubao_input.ui.trigger_picker import TriggerPicker
-from doubao_input.ui.polish_settings import PolishSettings
-from doubao_input.ui.style import apply_window_style
+from doubao_input.ui.microphones import MicrophoneScan, choices, populate
+from doubao_input.ui.style import apply_window_style, feedback_label
+from doubao_input.ui.asr_test import start_probe, finish_probe
 from doubao_input.product import VERSION
 from doubao_input.settings import ASR_PROVIDERS
 from doubao_input.recognition_providers import (
@@ -36,12 +37,9 @@ class ControlWindow:
         self._step_label = None
         self._next_button = None
         self._feedback = None
-        self._status_label = None
+        self._progress = None
         self._preview = None
         self._voice_button = None
-        self._result = None
-        self._result_status = None
-        self._summary_label = None
         self._account_status = None
         self._login_button = None
         self._asr_provider = None
@@ -60,7 +58,6 @@ class ControlWindow:
         self._start_button = None
         self._update_button = None
         self._update_info = None
-        self._polish_widget = None
         app_state.connect("login-status-changed", self._refresh)
         app_state.connect("recording-state-changed", self._refresh)
         app_state.connect("error-message-changed", self._error)
@@ -94,6 +91,7 @@ class ControlWindow:
     def restore(self):
         if self._window:
             self._window.set_visible(True)
+            self._refresh()
 
     def refresh(self):
         self._refresh()
@@ -102,9 +100,6 @@ class ControlWindow:
         personal = getattr(self._app, "_personal_window", None)
         if personal:
             personal.set_recent(text, status)
-        if self._result:
-            self._result.get_buffer().set_text(text)
-            self._result_status.set_text(status)
 
     def set_update(self, info):
         self._update_info = info
@@ -123,8 +118,6 @@ class ControlWindow:
         """Continue after recognition credentials are ready without recording."""
         self._ensure_window()
         self._set_page("microphone", forward=True)
-        self.set_feedback(tr("Recognition is ready. Let's check your microphone next.",
-                             "语音识别已就绪，接下来请检查麦克风。"))
         self.show()
 
     def destroy(self):
@@ -143,6 +136,7 @@ class ControlWindow:
     def set_preview(self, text):
         if self._preview:
             self._preview.get_buffer().set_text(text)
+            self._preview_scroll.set_visible(bool(text))
 
     def _error(self, _state, message):
         if message:
@@ -152,8 +146,8 @@ class ControlWindow:
         if self._actions.is_preview_testing():
             self.set_preview(text)
 
-    def _refresh(self, *_):
-        if self._status_label is None:
+    def _refresh(self, *event):
+        if self._window is None or self._progress is None or (event and not self.is_visible):
             return
         logged_in = self._app_state.login_status == LoginStatus.LOGGED_IN
         summary = self._actions.summary()
@@ -173,52 +167,50 @@ class ControlWindow:
             finally:
                 self._changing_asr_provider = False
             if uses_api_key:
-                self._account_status.set_text(tr(
-                    "API key saved · run the connection test in Settings or continue to a voice test.",
-                    "API Key 已保存 · 可在设置中测试连接，或继续进行试说。") if logged_in else tr(
-                    "No API key saved. Add one in Settings to continue.",
-                    "尚未保存 API Key，请前往设置填写后继续。"))
+                self._account_status.set_text(tr("API key saved", "密钥已保存") if logged_in else "")
                 self._login_button.set_visible(False)
             else:
-                self._account_status.set_text(tr("Signed in · saved on this device. Continue without signing in again; the voice test checks whether the session is still valid.",
-                                                 "已登录 · 登录信息保存在本机。无需重复登录，可直接继续；语音测试会验证登录是否仍有效。") if logged_in else
-                                              tr("Not signed in. Connect your Doubao account to continue.", "尚未登录，请先连接豆包账号。"))
+                self._account_status.set_text(tr("Signed in", "已登录") if logged_in else
+                                              tr("Not signed in", "尚未登录"))
                 self._login_button.set_label(tr("Sign in again / change account", "重新登录或更换账号") if logged_in else
                                              tr("Open Doubao sign-in", "打开豆包登录"))
+                if logged_in:
+                    self._login_button.remove_css_class("suggested-action")
+                else:
+                    self._login_button.add_css_class("suggested-action")
                 self._login_button.set_visible(True)
             self._asr_details.set_visible(uses_api_key)
             if self._asr_help:
                 self._asr_help.set_text(provider.credential_help)
-        if uses_api_key:
-            self._status_label.set_text(tr("Speech API ready · test your voice to verify", "语音 API 已就绪 · 请试说一句验证")
-                                        if logged_in else tr("Add an API key to get started", "请先填写 API Key"))
-        else:
-            self._status_label.set_text(tr("Sign-in saved · test your voice to verify", "登录信息已保存 · 请试说一句验证")
-                                        if logged_in else tr("Sign in to get started", "请先登录豆包"))
         state = self._app_state.recording_state
-        state_names = {RecordingState.IDLE: tr("Ready", "就绪"),
-                       RecordingState.STARTING: tr("Connecting…", "正在连接…"),
-                       RecordingState.RECORDING: tr("Listening…", "正在聆听…"),
-                       RecordingState.STOPPING: tr("Finishing recognition…", "正在完成识别…")}
         if self._trigger_picker:
             self._trigger_picker.sync(summary.get("key_code", 464), summary.get("key_modifiers", ()))
-        if self._summary_label:
-            requirement = (tr("Credentials required", "需要配置凭证") if uses_api_key else
-                           tr("Sign-in required", "需要登录"))
-            self._summary_label.set_text((state_names[state] if logged_in else requirement) + " · " +
-                tr("Service: ", "服务：") + summary.get("asr_provider_name", "Doubao") + "\n" +
-                tr("Key: ", "按键：") + summary.get("key", "Fn") + "\n" +
-                tr("Microphone: ", "麦克风：") + summary.get("microphone", tr("System default", "系统默认")))
         if self._microphone:
             microphone_id = summary.get("microphone_id", "")
             keys = [key for key, _ in self._microphone_sources]
-            if microphone_id in keys:
+            if microphone_id not in keys:
+                self._refresh_microphones(self._microphone_sources[1:])
+            else:
                 self._changing_microphone = True
                 try:
                     self._microphone.set_selected(keys.index(microphone_id))
                 finally:
                     self._changing_microphone = False
         testing = self._actions.is_preview_testing()
+        checking = summary.get("microphone_active", False)
+        self._mic_button.set_sensitive(not checking and not testing)
+        if summary.get("microphone_ok"):
+            self._mic_button.remove_css_class("suggested-action")
+        else:
+            self._mic_button.add_css_class("suggested-action")
+        self._mic_button.set_label(
+            tr("Listening…", "正在检测…") if checking else
+            tr("Check again", "重新检查") if summary.get("microphone_ok") else
+            tr("Check microphone · 3 seconds", "检查麦克风 · 3 秒"))
+        self._microphone.set_sensitive(not checking)
+        self._missing_mic.set_visible(logged_in and not testing and
+                                      not summary.get("onboarding_complete") and
+                                      not summary.get("microphone_ok"))
         self._voice_button.set_label(tr("Finish & check result", "结束并查看结果") if testing and state != RecordingState.IDLE
                                      else tr("Start voice test", "开始语音测试"))
         self._voice_button.set_sensitive(logged_in and state != RecordingState.STOPPING)
@@ -227,8 +219,48 @@ class ControlWindow:
             ready = (summary.get("onboarding_complete") or
                      (summary.get("microphone_ok") and summary.get("voice_test_ok")
                       and summary.get("key_code")))
-            self._start_button.set_sensitive(logged_in and ready and not testing)
-        self._sync_navigation()
+            self._start_button.set_sensitive(bool(logged_in and ready and not testing))
+            if ready and not testing:
+                self._voice_button.remove_css_class("suggested-action")
+            else:
+                self._voice_button.add_css_class("suggested-action")
+        self._sync_navigation(summary)
+
+    def _build_navigation(self):
+        navigation = Gtk.CenterBox()
+        navigation.add_css_class("step-navigation")
+
+        previous = tr("Previous step", "上一步")
+        self._back_button = Gtk.Button.new_from_icon_name("go-previous-symbolic")
+        self._back_button.set_valign(Gtk.Align.CENTER)
+        self._back_button.set_tooltip_text(previous)
+        self._back_button.update_property([Gtk.AccessibleProperty.LABEL], [previous])
+        self._back_button.connect("clicked", self._go_previous)
+        navigation.set_start_widget(self._back_button)
+
+        step = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=7, valign=Gtk.Align.CENTER)
+        title = Gtk.Box(spacing=9, halign=Gtk.Align.CENTER)
+        self._counter = Gtk.Label()
+        self._counter.add_css_class("step-count")
+        self._step_label = Gtk.Label(wrap=True)
+        self._step_label.add_css_class("step-current")
+        title.append(self._counter)
+        title.append(self._step_label)
+        step.append(title)
+        self._progress = Gtk.LevelBar(mode=Gtk.LevelBarMode.DISCRETE, halign=Gtk.Align.CENTER)
+        self._progress.update_property([Gtk.AccessibleProperty.LABEL], [tr("Setup progress", "设置进度")])
+        step.append(self._progress)
+        navigation.set_center_widget(step)
+
+        forward = Gtk.Box(spacing=6)
+        forward.append(Gtk.Label(label=tr("Next", "继续")))
+        forward.append(Gtk.Image.new_from_icon_name("go-next-symbolic"))
+        self._next_button = Gtk.Button(child=forward, valign=Gtk.Align.CENTER)
+        self._next_button.add_css_class("step-next")
+        self._next_button.set_tooltip_text(tr("Next step", "下一步"))
+        self._next_button.connect("clicked", self._go_next)
+        navigation.set_end_widget(self._next_button)
+        return navigation
 
     def _ensure_window(self):
         if self._window:
@@ -239,9 +271,9 @@ class ControlWindow:
         apply_window_style(win)
         win.connect("close-request", lambda *_: self.hide() or True)
         self._window = win
-        outer = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=18)
+        outer = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14)
         for side in ("start", "end", "top", "bottom"):
-            getattr(outer, "set_margin_" + side)(28)
+            getattr(outer, "set_margin_" + side)(16 if side in ("start", "end") else 24)
         win.set_child(outer)
 
         header = Gtk.Box(spacing=10)
@@ -253,7 +285,7 @@ class ControlWindow:
         heading.add_css_class("app-title")
         # Keep both right-side actions reachable in narrow tiled windows.
         heading.set_ellipsize(Pango.EllipsizeMode.END)
-        heading.set_width_chars(5)
+        heading.set_width_chars(4)
         header.append(heading)
         self._update_button = Gtk.Button(label=tr("Check updates", "检查更新"))
         self._update_button.add_css_class("update-button")
@@ -265,34 +297,19 @@ class ControlWindow:
         settings.connect("clicked", lambda *_: self._actions.open_settings())
         header.append(settings)
         outer.append(header)
-        self._status_label = Gtk.Label(xalign=0, wrap=True)
-        outer.append(self._status_label)
 
-        navigation = Gtk.Box(spacing=8, homogeneous=True)
-        navigation.add_css_class("step-navigation")
-        self._back_button = Gtk.Button(label="←")
-        self._back_button.set_tooltip_text(tr("Previous step", "上一步"))
-        self._back_button.connect("clicked", self._go_previous)
-        self._step_label = Gtk.Label(xalign=0.5, wrap=True)
-        self._step_label.add_css_class("step-current")
-        self._next_button = Gtk.Button(label="→")
-        self._next_button.set_tooltip_text(tr("Next step", "下一步"))
-        self._next_button.connect("clicked", self._go_next)
-        navigation.append(self._back_button)
-        navigation.append(self._step_label)
-        navigation.append(self._next_button)
-        outer.append(navigation)
+        outer.append(self._build_navigation())
 
         content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=18)
         self._scroll = Gtk.ScrolledWindow(vexpand=True)
         self._scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
         self._scroll.set_child(content)
         outer.append(self._scroll)
-        personal_button = Gtk.Button(label=tr("Vocabulary & history", "个人词汇与历史"))
+        footer = Gtk.Box(spacing=8, homogeneous=True)
+        personal_button = Gtk.Button(label=tr("Dictation history", "听写历史"))
         personal_button.connect("clicked", lambda *_: self._actions.open_personal())
-        outer.append(personal_button)
-
-        self._stack = Gtk.Stack(transition_type=Gtk.StackTransitionType.SLIDE_LEFT_RIGHT,
+        footer.append(personal_button)
+        self._stack = Gtk.Stack(vhomogeneous=False, transition_type=Gtk.StackTransitionType.SLIDE_LEFT_RIGHT,
                                 transition_duration=180)
         self._stack.connect("notify::visible-child-name", self._page_changed)
         content.append(self._stack)
@@ -309,7 +326,7 @@ class ControlWindow:
         def page(name, step_title, title, body):
             box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=18)
             box.add_css_class("setup-card")
-            box.set_margin_top(18)
+            box.set_margin_top(2)
             heading_widget = label(title, True)
             body_widget = label(body, secondary=True)
             box.append(heading_widget)
@@ -331,10 +348,7 @@ class ControlWindow:
             box.append(widget)
             return widget
 
-        account = page("account", tr("Sign in", "登录"),
-            tr("Your voice, wherever you type.", "让声音变成文字。"),
-            tr("Connect your Doubao account in a secure web window. Complete the sign-in method offered by Doubao, then return here. We never ask you to type a password into this app's settings.\n\nAudio is sent to Doubao only during recording. Sign-in data is stored on this device. This is an unofficial client.",
-               "在网页窗口中连接豆包账号。按照豆包页面提供的方式完成登录，再回到这里；无需在本软件设置中填写密码。\n\n仅录音期间会向豆包发送音频。登录信息保存在本机。这是非官方客户端。"))
+        account = page("account", tr("Sign in", "登录"), "", "")
         provider_row = Gtk.Box(spacing=12)
         provider_row.add_css_class("settings-row")
         provider_row.append(Gtk.Label(
@@ -368,73 +382,62 @@ class ControlWindow:
         self._asr_test_button = Gtk.Button(label=tr("Test API key", "测试 API Key"))
         self._asr_test_button.connect("clicked", self._test_asr_clicked)
         self._asr_details.append(self._asr_test_button)
-        self._asr_status = label("")
+        self._asr_status = feedback_label()
         self._asr_status.add_css_class("accent")
         self._asr_details.append(self._asr_status)
         self._asr_details.set_visible(selected_provider.uses_api_key)
         account.append(self._asr_details)
-        self._account_status = label("")
+        self._account_status = feedback_label()
         account.append(self._account_status)
         self._login_button = button(account, tr("Open Doubao sign-in", "打开豆包登录"), self._on_login, True)
 
         mic = page("microphone", tr("Microphone", "麦克风"),
-            tr("Let's make sure we can hear you.", "先确认能听到你的声音。"),
-            tr("Choose an input, then press Check microphone and speak normally for three seconds. This check stays on your device: no audio is sent to the recognition service.",
-               "选择输入设备，然后点击检查麦克风并正常说话三秒。此项检查只在本机进行，不向语音识别服务发送音频。"))
+            tr("Check your microphone", "检查麦克风"),
+            tr("Speak for three seconds. Audio stays on this device.",
+               "说话 3 秒即可。仅在本机检测，不上传音频。"))
         selected_microphone = self._actions.summary().get("microphone_id", "")
-        self._microphone_sources = [("", tr("System default", "系统默认"))] + microphones()
-        if (selected_microphone and
-                selected_microphone not in [key for key, _ in self._microphone_sources]):
-            self._microphone_sources.append((selected_microphone,
-                tr("Saved device (unavailable)", "已保存设备（当前不可用）")))
-        self._microphone = Gtk.DropDown.new_from_strings(
-            [name for _, name in self._microphone_sources])
-        self._microphone.set_selected(
-            [key for key, _ in self._microphone_sources].index(selected_microphone))
+        self._microphone_sources = choices(selected_microphone, [])
+        self._microphone = Gtk.DropDown()
+        populate(self._microphone, self._microphone_sources, selected_microphone)
+        MicrophoneScan(self._microphone, microphones, self._refresh_microphones)
         self._microphone.connect("notify::selected", self._microphone_changed)
         mic.append(self._microphone)
-        mic.append(label(tr(
-            "The selection saves immediately. Changing it requires a new microphone check.",
-            "选择后立即保存；更换麦克风后需要重新检查。"), secondary=True))
-        button(mic, tr("Check microphone · 3 seconds", "检查麦克风 · 三秒"), self._on_mic, True)
+        self._mic_button = button(mic, "", self._on_mic, True)
 
-        trigger = page("trigger", tr("Trigger key", "快捷键"),
-            tr("Choose how to start speaking.", "选择用哪个按键开始说话。"),
-            tr("One key controls dictation: tap to start/stop, hold to talk and release to finish. Double-tap Enter can be disabled in Settings. No microphone is used while selecting a key.",
-               "同一个按键控制听写：短按开始或停止，长按说话、松开结束。双击发送回车可在设置中关闭。选择按键时不会开启麦克风。"))
+        trigger = page("trigger", tr("Shortcut", "快捷键"),
+            tr("Choose a shortcut", "设置听写快捷键"),
+            tr("Tap to start or stop. Hold to talk. You can turn off double-tap Enter in Settings.",
+               "短按开始或停止，长按说话。可在设置中关闭双击回车。"))
         self._trigger_picker = TriggerPicker(self._actions.summary().get("key_code", 464),
             self._actions.apply_key, self._actions.capture_key, self._actions.cancel_key_capture,
             modifiers=self._actions.summary().get("key_modifiers", ()))
         trigger.append(self._trigger_picker)
-        polish = PolishSettings(self._actions.polish_settings(),
-            self._actions.polish_has_key(), self._actions.save_polish,
-            self._actions.test_polish)
-        self._polish_widget = polish
-        trigger.append(polish)
-
         voice = page("voice", tr("Voice test", "试说"),
-            tr("Try a sentence. Nothing gets pasted.", "试说一句，不会粘贴到其他窗口。"),
-            tr("This is a real test using your selected recognition service. Say a short sentence, then press Finish. Your words appear below and in the floating waveform. No Enter key or paste is sent during this test.",
-               "这是一次使用所选语音识别服务的真实测试。说一句短句，再点击结束。识别文字会出现在下方和悬浮窗中；测试期间不会发送回车或执行粘贴。"))
+            tr("Try a sentence", "试说一句"),
+            tr("Audio goes to your recognition service. Text stays here. No paste or Enter.",
+               "音频发送至所选识别服务。文字仅在这里显示，不粘贴、不发送回车。"))
+        self._missing_mic = button(voice, tr("Check microphone first", "返回检查麦克风"),
+                                   lambda: self._set_page("microphone", forward=False))
         self._voice_button = button(voice, tr("Start voice test", "开始语音测试"),
                                     self._actions.test_voice, True)
         self._cancel_button = button(voice, tr("Cancel test", "取消测试"), self._actions.cancel_preview)
         self._preview = Gtk.TextView(editable=False, wrap_mode=Gtk.WrapMode.WORD_CHAR)
         self._preview.set_top_margin(12)
         self._preview.set_left_margin(12)
-        preview_scroll = Gtk.ScrolledWindow(min_content_height=110)
-        preview_scroll.set_child(self._preview)
-        voice.append(preview_scroll)
-        self._start_button = button(
-            voice, tr("Finish setup", "完成设置"),
-            self._actions.complete_setup, True)
-        self._feedback = Gtk.Label(xalign=0, wrap=True, selectable=True)
+        self._preview_scroll = Gtk.ScrolledWindow(min_content_height=76, visible=False)
+        self._preview_scroll.set_child(self._preview)
+        voice.append(self._preview_scroll)
+        self._feedback = feedback_label(selectable=True)
         self._feedback.add_css_class("window-feedback")
         # Action feedback must stay visible while a page's controls scroll.
         # Microphone checks and other async actions finish after the user's
         # click, so placing this label in the scroller can hide their result.
         outer.append(self._feedback)
-        button(content, tr("Quit application", "退出应用"), self._on_quit)
+        self._start_button = button(outer, tr("Finish setup", "完成设置"),
+                                    self._actions.complete_setup, True)
+        button(footer, tr("Quit application", "退出应用"), self._on_quit)
+        outer.append(footer)
+        self._progress.set_max_value(len(self._pages))
         if self._actions.summary().get("onboarding_complete"):
             self._stack.set_visible_child_name("voice")
         elif self._app_state.login_status == LoginStatus.LOGGED_IN:
@@ -445,12 +448,7 @@ class ControlWindow:
         self._refresh()
 
     def flush_edits(self):
-        if self._asr_key_save_source:
-            GLib.source_remove(self._asr_key_save_source)
-            self._asr_key_save_source = 0
-        if self._asr_key and self._asr_key.get_text().strip() and not self._save_asr_key_now():
-            return False
-        return not self._polish_widget or self._polish_widget.flush_edits()
+        return self._flush_asr_key()
 
     def set_update_status(self, message, busy=False):
         self.set_feedback(message)
@@ -469,7 +467,7 @@ class ControlWindow:
         self._sync_navigation()
         GLib.idle_add(self._scroll_to_top)
 
-    def _sync_navigation(self):
+    def _sync_navigation(self, summary=None):
         if not self._step_label or not self._pages:
             return
         current = self._stack.get_visible_child_name()
@@ -477,11 +475,24 @@ class ControlWindow:
             return
         index = self._pages.index(current)
         self._step_label.set_text(self._page_titles[current])
-        self._back_button.set_sensitive(index > 0)
+        if self._start_button:
+            self._start_button.set_visible(current == "voice")
+        self._counter.set_text(f"{index + 1} / {len(self._pages)}")
+        self._progress.set_value(index + 1)
+        if summary is None:
+            summary = self._actions.summary()
+        busy = self._actions.is_preview_testing() or summary.get("microphone_active", False)
+        self._back_button.set_visible(index > 0)
+        self._back_button.set_sensitive(index > 0 and not busy)
         can_advance = index < len(self._pages) - 1
         if current == "account":
             can_advance = can_advance and self._app_state.login_status == LoginStatus.LOGGED_IN
-        self._next_button.set_sensitive(can_advance)
+        self._next_button.set_visible(can_advance)
+        self._next_button.set_sensitive(can_advance and not busy)
+        if can_advance and (current != "microphone" or summary.get("microphone_ok")):
+            self._next_button.add_css_class("suggested-action")
+        else:
+            self._next_button.remove_css_class("suggested-action")
 
     def _scroll_to_top(self):
         if self._scroll:
@@ -490,6 +501,7 @@ class ControlWindow:
         return GLib.SOURCE_REMOVE
 
     def _set_page(self, name, *, forward):
+        self.set_feedback("")
         self._stack.set_transition_type(
             Gtk.StackTransitionType.SLIDE_LEFT if forward else
             Gtk.StackTransitionType.SLIDE_RIGHT)
@@ -506,12 +518,23 @@ class ControlWindow:
         current = self._stack.get_visible_child_name()
         if current not in self._pages:
             return
+        if current == "account" and not self._flush_asr_key():
+            return
         if current == "trigger":
             self._continue_from_trigger()
             return
         index = self._pages.index(current)
         if index < len(self._pages) - 1 and self._next_button.get_sensitive():
             self._set_page(self._pages[index + 1], forward=True)
+
+    def _refresh_microphones(self, discovered, *, announce=False):
+        selected = self._actions.summary().get("microphone_id", "")
+        self._microphone_sources = choices(selected, discovered)
+        self._changing_microphone = True
+        try:
+            populate(self._microphone, self._microphone_sources, selected)
+        finally:
+            self._changing_microphone = False
 
     def _microphone_changed(self, *_):
         if self._changing_microphone:
@@ -615,26 +638,12 @@ class ControlWindow:
                 "Enter an API key first.", "请先填写 API Key。"))
             return
         self._asr_testing = True
-        self._asr_provider.set_sensitive(False)
-        self._asr_test_button.set_sensitive(False)
-        self._asr_test_button.set_label(tr("Testing…", "正在测试…"))
-        self._asr_status.set_text(tr(
-            "Testing speech recognition…", "正在测试语音识别…"))
-        try:
-            self._actions.test_asr(
-                self._asr_key.get_text().strip() or None, self._asr_tested)
-        except (ValueError, OSError) as error:
-            self._asr_tested(None, str(error))
+        start_probe(self._asr_provider, self._asr_test_button, self._asr_status,
+                    self._actions.test_asr, self._asr_key.get_text().strip() or None, self._asr_tested)
 
     def _asr_tested(self, result, error):
         self._asr_testing = False
-        self._asr_provider.set_sensitive(True)
-        self._asr_test_button.set_sensitive(True)
-        self._asr_test_button.set_label(tr("Test API key", "测试 API Key"))
-        message = (
-            tr("Test failed: ", "测试失败：") + error if error else
-            (result or tr("API key accepted.", "API Key 可用。")))
-        self._asr_status.set_text(message)
+        message = finish_probe(self._asr_provider, self._asr_test_button, self._asr_status, result, error)
         self.set_feedback(message)
         return GLib.SOURCE_REMOVE
 

@@ -1,11 +1,12 @@
 """Portable, versioned user preferences (no authentication data)."""
-from dataclasses import asdict, dataclass, fields
+from dataclasses import asdict, dataclass, fields, replace
 import json
 import os
 from pathlib import Path
 import sys
 import tempfile
 from urllib.parse import urlsplit
+from doubao_input.app_policy import DEFAULT_RULES, parse_rules
 from doubao_input.i18n import LANGUAGES, tr
 from doubao_input.trigger.backend import trigger_backend
 from doubao_input.recognition_providers import RECOGNITION_PROVIDER_IDS
@@ -278,6 +279,9 @@ class Settings:
     reduced_motion: bool = False
     waveform_style: str = "bars"
     polish_enabled: bool = False
+    screen_context_enabled: bool = False
+    app_rules_enabled: bool = False
+    app_rules: str = DEFAULT_RULES
     polish_provider: str = "api"
     polish_chatgpt_model: str = ""
     polish_base_url: str = "https://api.openai.com/v1"
@@ -307,7 +311,8 @@ class Settings:
             raise ValueError(tr("Unsupported recognition service", "不支持的语音识别服务"))
         if type(self.reduced_motion) is not bool or type(self.onboarding_complete) is not bool:
             raise ValueError("Invalid preference type")
-        if type(self.polish_enabled) is not bool:
+        parse_rules(self.app_rules)
+        if any(type(value) is not bool for value in (self.polish_enabled, self.screen_context_enabled, self.app_rules_enabled)):
             raise ValueError(tr("Invalid polishing setting", "无效的润色设置"))
         if self.polish_provider not in ("api", "chatgpt"):
             raise ValueError(tr("Invalid polishing provider", "无效的润色服务"))
@@ -489,3 +494,17 @@ def set_autostart(enabled):
         write_atomic(path, desktop_entry(background=True).encode())
     else:
         path.unlink(missing_ok=True)
+
+
+def merge_polishing(current: Settings, settings: Settings) -> Settings:
+    """Keep edits on other pages when the polishing debounce fires."""
+    return replace(current,
+        polish_enabled=settings.polish_enabled,
+        screen_context_enabled=settings.screen_context_enabled,
+        app_rules_enabled=settings.app_rules_enabled, app_rules=settings.app_rules,
+        polish_provider=settings.polish_provider,
+        polish_chatgpt_model=settings.polish_chatgpt_model,
+        polish_base_url=settings.polish_base_url,
+        polish_model=settings.polish_model,
+        polish_prompt_zh=settings.polish_prompt_zh,
+        polish_prompt_en=settings.polish_prompt_en)

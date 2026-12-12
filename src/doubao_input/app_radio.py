@@ -142,7 +142,7 @@ class RadioMixin:
             if getattr(self, "_radio_owned", False):
                 # ASR is already idle while its result is polishing or waiting
                 # for delivery. Stopping reception must cancel those stages too.
-                if getattr(self, "_polish_mode", None) == "final":
+                if self._polishing.finalizing:
                     self._cancel_polish()
                 if getattr(self, "_paste_pending", False):
                     self._delivery.cancel()
@@ -166,7 +166,7 @@ class RadioMixin:
                 # unrelated dictation, setup, an error, or another queued call.
                 if (getattr(self, "_radio_owned", False)
                         and (self.app_state.recording_state == RecordingState.STOPPING
-                             or getattr(self, "_polish_mode", None) == "final"
+                             or self._polishing.finalizing
                              or getattr(self, "_paste_pending", False) is True)
                         and getattr(self, "_radio_pending", None) is None
                         and not self._triggers.busy and not self._audio_capture.is_capturing

@@ -4,6 +4,25 @@ import SQLite3
 @testable import DoubaoSayCore
 
 final class PersonalCorrectionTests: XCTestCase {
+    func testRepeatedEditsAndPostConfirmationMatches() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        var now = Date(timeIntervalSince1970: 2_000_000_000)
+        let store = PersonalDataStore(path: root.appendingPathComponent("personal.sqlite3"), clock: { now })
+        let first = try XCTUnwrap(store.record(original: "权利", output: "权力", polished: true))
+        try store.confirmCorrection(first, recognized: "权利", corrected: "权力")
+        now = now.addingTimeInterval(60)
+        for _ in 0..<2 {
+            try store.record(original: "权利", output: "权力", polished: true, status: "attempted")
+        }
+        let review = try RepeatedEdit.suggestions(store.history())
+        XCTAssertEqual(review.first?.source, "权利")
+        XCTAssertEqual(review.first?.count, 2)
+        XCTAssertEqual(try store.correctionStats().values.first, [2, 2])
+        try store.clearHistory()
+        XCTAssertEqual(try store.correctionStats().values.first, [0, 0])
+    }
+
     func testDatabaseFailureRollsBackMemoryAndHistory() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }

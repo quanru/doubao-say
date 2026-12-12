@@ -78,3 +78,23 @@ def focused_context_matches(report, program):
         return False
     # Fcitx CapabilityFlag::Password, Sensitive and Disable.
     return not int(match[2], 16) & ((1 << 3) | (1 << 36) | (1 << 40))
+
+
+def active_application(target):
+    """Return (app class, PID) only while the captured external window is active."""
+    if not target:
+        return None
+    if target.startswith("x11:"):
+        window = x11_window()
+        if window and window[0] == target:
+            return window[1], int(target.rsplit(":", 1)[1])
+        return None
+    try:
+        window = json.loads(subprocess.check_output(
+            ["hyprctl", "activewindow", "-j"], timeout=0.3, stderr=subprocess.DEVNULL))
+        if (window["address"] == target and isinstance(window["class"], str)
+                and type(window["pid"]) is int and window["pid"] > 0):
+            return window["class"], window["pid"]
+    except (OSError, ValueError, TypeError, KeyError, subprocess.SubprocessError):
+        pass
+    return None

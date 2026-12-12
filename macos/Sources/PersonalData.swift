@@ -41,7 +41,7 @@ enum PersonalVocabulary {
         var seen = Set<String>()
         return words.filter { seen.insert($0).inserted }
     }
-    private static let stopWords = Set("a an and are as at be been but by can do for from had has have he her him his how i if in is it its me my of on or our she so that the their them there these they this to us was we were what when which who will with you your 我们 这个 那个 可以 就是 时候 现在 需要 一个 这样 然后 自己 已经 没有 还是 进行".components(separatedBy: " "))
+    static let stopWords = Set("a an and are as at be been but by can do for from had has have he her him his how i if in is it its me my of on or our she so that the their them there these they this to us was we were what when which who will with you your 我们 这个 那个 可以 就是 时候 现在 需要 一个 这样 然后 自己 已经 没有 还是 进行".components(separatedBy: " "))
     static func terms(_ text: String) -> [String] {
         func matches(_ pattern: String) -> [String] {
             guard let expression = try? NSRegularExpression(pattern: pattern) else { return [] }
@@ -194,25 +194,42 @@ final class PersonalDataStore {
         var seen = Set<String>()
         return Array((try corrections().map(\.corrected) + words()).filter { seen.insert($0.lowercased()).inserted }.prefix(200))
     }
-    func candidates(limit: Int = 120) throws -> [VocabularyCandidate] {
-        try database { db in
-            var counts: [String: Int] = [:], spellings: [String: String] = [:]
-            for row in try query(db, "SELECT COALESCE(confirmed_history.text,history.output) FROM history LEFT JOIN confirmed_history ON history.id=confirmed_history.history_id WHERE confirmed_history.text IS NOT NULL OR (polished=1 AND status IN ('sent','attempted'))") {
-                for term in PersonalVocabulary.terms(row[0]) {
-                    let key = term.lowercased(); counts[key, default: 0] += 1
-                    if spellings[key] == nil { spellings[key] = term }
-                }
+    func correctionStats() throws -> [String: [Int]] {
+        let memory = try database { try query($0, "SELECT key,recognized,corrected,created FROM corrections") }
+        let rows = try database { try query($0, "SELECT created,original,output FROM history WHERE polished=1 AND status IN ('sent','attempted')") }
+        var result: [String: [Int]] = [:]
+        for item in memory {
+            var matches = 0, hits = 0
+            let start = Double(item[3]) ?? 0
+            for row in rows where (Double(row[0]) ?? 0) > start {
+                guard row[1].localizedCaseInsensitiveContains(item[1]),
+                      PersonalCorrections.match(item[1], in: row[1]) != nil else { continue }
+                matches += 1
+                if PersonalCorrections.match(item[2], in: row[2]) != nil { hits += 1 }
             }
-            let candidates: [VocabularyCandidate] = counts.compactMap { key, count in
-                guard count >= 2, let term = spellings[key] else { return nil }
-                return VocabularyCandidate(term: term, count: count)
-            }
-            let sorted = candidates.sorted { first, second in
-                if first.count != second.count { return first.count > second.count }
-                if first.term.count != second.term.count { return first.term.count > second.term.count }
-                return first.term < second.term
-            }
-            return Array(sorted.prefix(limit))
+            result[item[0]] = [hits, matches]
         }
+        return result
+    }
+
+    func candidates(limit: Int = 120) throws -> [VocabularyCandidate] {
+        let rows = try database { try query($0, "SELECT COALESCE(confirmed_history.text,history.output) FROM history LEFT JOIN confirmed_history ON history.id=confirmed_history.history_id WHERE confirmed_history.text IS NOT NULL OR (polished=1 AND status IN ('sent','attempted'))") }
+        var counts: [String: Int] = [:], spellings: [String: String] = [:]
+        for row in rows {
+            for term in PersonalVocabulary.terms(row[0]) {
+                let key = term.lowercased(); counts[key, default: 0] += 1
+                if spellings[key] == nil { spellings[key] = term }
+            }
+        }
+        let candidates: [VocabularyCandidate] = counts.compactMap { key, count in
+            guard count >= 2, let term = spellings[key] else { return nil }
+            return VocabularyCandidate(term: term, count: count)
+        }
+        let sorted = candidates.sorted { first, second in
+            if first.count != second.count { return first.count > second.count }
+            if first.term.count != second.term.count { return first.term.count > second.term.count }
+            return first.term < second.term
+        }
+        return Array(sorted.prefix(limit))
     }
 }

@@ -3,41 +3,86 @@ import SwiftUI
 struct PolishingSettingsView: View {
     @ObservedObject var model: SettingsModel
     @ObservedObject var connection = ChatGPTConnectionModel.shared
+
+    private var busy: Bool { model.testing || model.state.recordingState != .idle }
+
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
-                Toggle(L("Voice polishing · experimental", "语音润色 · 实验特性"), isOn: $model.draft.polishEnabled)
-                Text(L("Dictation, pause previews and relevant text from the focused window are sent to the selected polishing service. Dictation has a five-second limit; failures retain the original text.", "听写文字、停顿预览和焦点窗口内的相关文本会发送到已选润色服务。听写润色最多等待五秒，失败时保留原文。"))
+        Form {
+            Section {
+                Toggle(L("Enable polishing · experimental", "开启润色（实验性）"), isOn: $model.draft.polishEnabled)
+                Text(L("Previews and polishing send text to the selected service. After 5 seconds, the original is used.",
+                       "预览和润色会将文字发送至所选服务。超过 5 秒保留原文。"))
                     .font(.callout).foregroundColor(.secondary)
+            }
+            Section {
                 Picker(L("Polishing service", "润色服务"), selection: $model.draft.polishProvider) {
                     Text(L("API key", "API Key")).tag("api")
                     Text(L("ChatGPT plan", "ChatGPT 套餐")).tag("chatgpt")
-                }.pickerStyle(.radioGroup).disabled(model.testing || model.state.recordingState != .idle)
+                }.disabled(busy)
                 if model.draft.polishProvider == "chatgpt" {
-                    ChatGPTSettingsView(connection: connection, model: $model.draft.polishChatGPTModel,
-                                        disabled: model.testing || model.state.recordingState != .idle)
+                    ChatGPTSettingsView(connection: connection, model: $model.draft.polishChatGPTModel, disabled: busy)
                 } else {
-                    Text(L("API endpoint", "接口地址")).font(.headline)
-                    TextField("Base URL", text: $model.draft.polishBaseURL)
-                    Text(L("Model", "模型")).font(.headline)
+                    TextField(L("Base URL", "接口地址"), text: $model.draft.polishBaseURL)
                     TextField(L("Model", "模型"), text: $model.draft.polishModel)
-                    Text("API Key").font(.headline)
-                    SecureField(model.polishKeySaved ? L("API key saved · blank keeps it", "API Key 已保存 · 留空保留") : "API Key", text: $model.polishKey)
-                    Text(L("Prefer a fast model with thinking disabled.", "建议选择低延迟、关闭思考的模型。"))
+                    SecureField("API Key", text: $model.polishKey,
+                                prompt: model.polishKeySaved ? Text(L("Saved · leave blank to keep", "已保存，留空不变")) : nil)
+                    Text(L("Keys stay in Keychain. Choose a fast model with thinking off.",
+                           "密钥存入系统钥匙串。建议选用快速模型并关闭思考。"))
+                        .font(.caption).foregroundColor(.secondary)
                 }
                 HStack {
                     Button(L("Test polishing", "测试润色")) { model.testPolish() }.disabled(model.testing)
-                    if model.draft.polishProvider == "api" { Button(L("Clear saved key", "清除已存 Key")) { model.clearKey("polish-api-key") }.disabled(model.testing || model.state.recordingState != .idle) }
+                    if model.draft.polishProvider == "api" {
+                        Button(L("Clear API key", "清除密钥")) { model.clearKey("polish-api-key") }.disabled(busy)
+                    }
                 }
-                DisclosureGroup(L("Prompt settings", "提示词设置")) {
-                    Button(L("Restore default prompts", "恢复默认提示词")) { model.draft.polishPromptZH = PolishDefaults.chinese; model.draft.polishPromptEN = PolishDefaults.english }
-                    Text(L("Chinese prompt", "中文提示词")).font(.headline)
-                    TextEditor(text: $model.draft.polishPromptZH).font(.system(size: 12)).frame(height: 150).border(Color.secondary.opacity(0.25))
-                    Text(L("English prompt", "英文提示词")).font(.headline)
-                    TextEditor(text: $model.draft.polishPromptEN).font(.system(size: 12)).frame(height: 150).border(Color.secondary.opacity(0.25))
-                    Text(L("The transcript's main language selects the prompt. Your personal vocabulary and confirmed corrections are contextual references.", "按转写的主要语言选择提示词；个人词汇和已确认的纠错作为上下文参考。"))
+            }
+            Section {
+                Toggle(L("Use window text for spelling", "参考窗口文字"), isOn: $model.draft.screenContextEnabled)
+                Text(L("When on, previews and polishing include up to 300 relevant characters from the recording window.",
+                       "开启后，预览和润色会附带录音窗口中的相关文字，最多 300 字。"))
+                    .font(.caption).foregroundColor(.secondary)
+                prompts
+            }
+            Section {
+                Toggle(L("Per-app rules", "应用规则"), isOn: $model.draft.appRulesEnabled)
+                DisclosureGroup(L("Edit application rules", "编辑规则")) {
+                    Text(L("One bundle ID per line, e.g. com.apple.dt.Xcode=code|SwiftUI,AppKit",
+                           "每行一个应用标识，例如 com.apple.dt.Xcode=code|SwiftUI,AppKit"))
+                        .font(.callout)
+                    TextEditor(text: $model.draft.appRules)
+                        .font(.system(.body, design: .monospaced)).frame(height: 130)
+                        .accessibilityLabel(L("Per-app rules", "应用规则"))
+                    Text(L("Styles and terms apply to polishing. Use code, chat, mail, markdown, default or terminal. Terminal also skips automatic Enter.",
+                           "润色风格可选 code、chat、mail、markdown、default 或 terminal。terminal 还会跳过输入后的自动回车。"))
+                        .font(.caption).foregroundColor(.secondary)
                 }
-            }.padding(16)
+                if (try? ApplicationRule.parse(model.draft.appRules)) == nil {
+                    Label(L("Check the format and duplicate IDs.", "请检查规则格式和重复的应用标识。"),
+                          systemImage: "exclamationmark.circle").foregroundColor(.red)
+                }
+            }
+        }.formStyle(.grouped).padding(8)
+    }
+
+    private var prompts: some View {
+        DisclosureGroup(L("Prompt settings", "提示词")) {
+            Text(L("Selected by the main language of the transcript.", "按听写的主要语言自动选择。"))
+                .font(.caption).foregroundColor(.secondary)
+            promptEditor(L("Chinese", "中文"), text: $model.draft.polishPromptZH)
+            promptEditor(L("English", "英文"), text: $model.draft.polishPromptEN)
+            Button(L("Restore default prompts", "恢复默认提示词")) {
+                model.draft.polishPromptZH = PolishDefaults.chinese
+                model.draft.polishPromptEN = PolishDefaults.english
+            }
+        }
+    }
+
+    private func promptEditor(_ title: String, text: Binding<String>) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(title).font(.headline)
+            TextEditor(text: text).frame(height: 150).border(Color.secondary.opacity(0.25))
+                .accessibilityLabel(title)
         }
     }
 }

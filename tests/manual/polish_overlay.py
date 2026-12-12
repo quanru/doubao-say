@@ -3,7 +3,7 @@ from unittest.mock import patch
 
 from safety import hard_deadline
 from doubao_input.i18n import set_language
-from doubao_input.ui.overlay import Gtk, Overlay
+from doubao_input.ui.overlay import GLib, Gtk, Overlay
 
 
 def main():
@@ -36,7 +36,24 @@ def main():
             assert not overlay._hint_label.get_visible()
             overlay.hide()
             assert overlay._ticker_src is None
-        print("PASS: bilingual polishing status, animation, reduced motion and cleanup")
+            overlay.show_result("attempted")
+            assert overlay.result_visible and overlay._ticker_src is None
+            assert not overlay._label.get_visible() and not overlay._window.get_focusable()
+            overlay.show("Next recording")
+            assert not overlay.result_visible and overlay._ticker_src is not None
+            loop = GLib.MainLoop()
+            GLib.timeout_add(800, loop.quit)
+            loop.run()
+            assert overlay._window.get_visible() and overlay._status_label.get_text() == "Next recording"
+            assert overlay._label.get_visible() and overlay._waveform.get_visible()
+            overlay.show_error("Error", "Check your service. " * 6, lambda: None)
+            assert overlay.error_visible and overlay._ticker_src is None
+            assert overlay._label.get_wrap()
+            overlay.show_result("attempted")
+            assert overlay.error_visible and not overlay.result_visible
+            overlay.hide()
+            assert not overlay.error_visible and not overlay._label.get_wrap()
+        print("PASS: bilingual polishing, reduced motion, delivery and persistent errors")
     finally:
         overlay.hide()
         if overlay._window:

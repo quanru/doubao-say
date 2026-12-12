@@ -17,7 +17,6 @@ from doubao_input.doubao.app_state import AppState, RecordingState
 from doubao_input.ui.overlay import Overlay
 from doubao_input.ui.control_window import ControlWindow
 from doubao_input.ui.setup_actions import SetupActions
-from doubao_input.settings import Settings
 from doubao_input.updates import UpdateInfo
 
 Gtk.init()
@@ -25,8 +24,7 @@ out = Path("artifacts/release-demo")
 out.mkdir(parents=True, exist_ok=True)
 state = AppState()
 overlay = Overlay(state)
-actions = SetupActions(lambda: None, lambda: None, lambda: None, lambda: False,
-                       polish_settings=Settings)
+actions = SetupActions(lambda: None, lambda: None, lambda: None, lambda: False)
 control = ControlWindow(state, lambda: None, lambda: None, lambda: None, actions=actions)
 info = UpdateInfo("9.9.9", "https://github.com/quanru/doubao-say/releases/tag/v9.9.9")
 control.set_update(info)

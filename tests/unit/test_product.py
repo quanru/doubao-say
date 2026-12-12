@@ -14,13 +14,16 @@ from doubao_input.product import VERSION
 
 
 def polishing_app(**values):
-    from doubao_input.polish_preview import PolishPreview
-    preview = PolishPreview(Mock(), Mock())
+    from doubao_input.polish_preview import PolishCoordinator
+    preview = PolishCoordinator(Mock(), Mock())
     for field in ("snapshot", "result", "inflight"):
         legacy = "_prepolish_" + field
         if legacy in values:
             setattr(preview, field, values.pop(legacy))
-    return SimpleNamespace(_preview_polish=preview, **values)
+    preview.final = values.pop("_polish_context", None)
+    if preview.result:
+        preview.outcome = "success"
+    return SimpleNamespace(_polishing=preview, **values)
 
 
 class ProductTest(TestCase):
@@ -31,12 +34,12 @@ class ProductTest(TestCase):
         self.assertEqual((VERSION, package_version, plugin_version), (VERSION,) * 3)
 
     def test_preview_completion_waits_for_explicit_recording_end(self):
-        app = polishing_app(_polish_mode="pre", _prepolish_inflight="raw",
+        app = polishing_app(_prepolish_inflight="raw",
             app_state=SimpleNamespace(transcription_text="raw", is_recording=True),
-            _uncommitted_text=lambda text: text.strip(), _overlay=Mock(),
+            _overlay=Mock(),
             _control=Mock(), _voice_stop=Mock(), _submit_transcript=Mock())
         DoubaoInputApp._prepolish_finished(app, "corrected", "")
-        self.assertEqual(app._preview_polish.result, "corrected")
+        self.assertEqual(app._polishing.result, "corrected")
         app._voice_stop.assert_not_called()
         app._submit_transcript.assert_not_called()
         app._overlay.set_status.assert_called_once_with(
@@ -112,7 +115,7 @@ class ProductTest(TestCase):
         app._polisher.start.assert_called_once_with(
             "raw transcript", app.settings, "key", app._polish_finished,
             progress=app._polish_progress)
-        self.assertEqual(app._polish_context, ("raw transcript", "target", False))
+        self.assertEqual(app._polishing.final, ("raw transcript", "target", False))
 
     def test_final_polish_does_not_wait_for_matching_preview_request(self):
         app = polishing_app(_setup_session=Mock(), settings=Settings(polish_enabled=True),
@@ -167,20 +170,20 @@ class ProductTest(TestCase):
         state = SimpleNamespace(is_recording=True)
         app = polishing_app(settings=Settings(polish_enabled=True), app_state=state,
             _prepolish_snapshot="old", _prepolish_result="prepared",
-            _polish_mode="pre", _prepolish_inflight="old", _polisher=Mock(),
+            _prepolish_inflight="old", _polisher=Mock(),
             _rms_speaking=True, _arm_prepolish=Mock())
         DoubaoInputApp._prepolish_text_changed(app, state, "old plus more")
         app._polisher.cancel.assert_called_once()
-        self.assertIsNone(app._preview_polish.result)
-        self.assertIsNone(app._polish_mode)
+        self.assertIsNone(app._polishing.result)
+        self.assertFalse(app._polishing.previewing)
 
     def test_speech_after_preview_resumes_listening_without_finishing(self):
         state = SimpleNamespace(is_recording=True)
         app = polishing_app(settings=Settings(polish_enabled=True), app_state=state,
-            _prepolish_result="prepared", _polish_mode=None,
+            _prepolish_result="prepared",
             _prepolish_inflight="", _polisher=Mock(), _overlay=Mock(),
             _cancel_prepolish_timer=Mock())
         self.assertFalse(DoubaoInputApp._prepolish_speech_changed(app, True))
         app._overlay.set_status.assert_not_called()
         app._polisher.cancel.assert_not_called()
-        self.assertEqual(app._preview_polish.result, "prepared")
+        self.assertEqual(app._polishing.result, "prepared")

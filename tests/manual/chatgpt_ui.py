@@ -94,6 +94,9 @@ def main():
         box.enabled.set_active(True)
         box.provider.set_active_id("chatgpt")
         pump()
+        assert box.chatgpt.connect_button.get_visible()
+        assert not box.chatgpt.account_row.get_visible() and not box.chatgpt.model_row.get_visible()
+        assert not box.chatgpt.cancel_button.get_visible() and not box.chatgpt.retry_usage_button.get_visible()
         capture("disconnected")
         box.chatgpt.connect_button.emit("clicked")
         pump(0.8)
@@ -106,16 +109,20 @@ def main():
         assert saves[-1][0].polish_model == settings.polish_model
         assert saves[-1][0].polish_chatgpt_model == "synthetic-fast"
         assert saves[-1][1] is None
+        assert box.chatgpt.account_row.get_visible() and box.chatgpt.model_row.get_visible()
+        assert box.chatgpt.actions.get_visible() and not box.chatgpt.cancel_button.get_visible()
+        assert not box.chatgpt.retry_usage_button.get_visible()
         capture("connected")
         connection.usage_limited = True
         box.chatgpt._run(lambda: None)
         pump(0.8)
         assert "Manage usage" in box.chatgpt.status.get_text() or "管理用量" in box.chatgpt.status.get_text()
         assert box.chatgpt.ready(), "A quota limit must not discard a valid account connection"
+        assert box.chatgpt.retry_usage_button.get_visible()
         capture("usage-limited")
         box.chatgpt.retry_usage_button.emit("clicked")
         pump(0.8)
-        assert not connection.usage_limited
+        assert not connection.usage_limited and not box.chatgpt.retry_usage_button.get_visible()
         box.provider.set_active_id("api")
         pump()
         box.provider.set_active_id("chatgpt")

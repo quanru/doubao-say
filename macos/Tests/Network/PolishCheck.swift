@@ -75,6 +75,7 @@ struct PolishCheck {
         coordinator.prepareFinal(text: "  overlap  ")
         drain(until: { overlapReady }, seconds: 0.8)
         check(overlapReady, "polishing completes during ASR finalization")
+        check(coordinator.hasCachedResult(for: "overlap") && !coordinator.hasCachedResult(for: "different"), "cache route requires matching text")
         final = nil
         coordinator.prepareFinal(text: "overlap")
         coordinator.finish(text: "overlap", completion: { text, _ in final = text })

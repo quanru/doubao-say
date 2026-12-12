@@ -31,7 +31,7 @@ class AppState: ObservableObject {
     @Published var recordingState: RecordingState = .idle
     @Published var transcriptionText: String = ""
     @Published var lastTranscript: String = ""
-    @Published var showOverlay: Bool = false
+    @Published var inputSent = false
     @Published var errorMessage: String?
     @Published var feedback: String = ""
     @Published var overlayStatus: String = ""
@@ -49,7 +49,7 @@ class AppState: ObservableObject {
         recordingState = .idle
         inputPending = false
         transcriptionText = ""
-        showOverlay = false
+        inputSent = false
         errorMessage = nil
     }
 }

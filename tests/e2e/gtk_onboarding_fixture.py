@@ -11,6 +11,7 @@ from doubao_input.settings import Settings, trigger_shortcut_display
 from doubao_input.ui import control_window as control_window_module
 from doubao_input.ui.control_window import ControlWindow
 from doubao_input.ui.overlay import Overlay
+from doubao_input.ui import settings_window
 from doubao_input.ui.setup_actions import SetupActions
 
 
@@ -28,7 +29,7 @@ LOGGED_IN_MODES = {
 
 
 def build_onboarding_fixture(mode):
-    control_window_module.microphones = lambda: list(MICROPHONES)
+    control_window_module.microphones = settings_window.microphones = lambda: list(MICROPHONES)
     state = AppState()
     state.login_status = (
         LoginStatus.LOGGED_IN if mode in LOGGED_IN_MODES
@@ -174,7 +175,7 @@ def build_onboarding_fixture(mode):
         def finish():
             summary["microphone_ok"] = True
             control.set_feedback(
-                "Microphone is working. Continue to the trigger key step."
+                "Microphone is working. Continue to Shortcut."
             )
             control.refresh()
             return GLib.SOURCE_REMOVE
@@ -276,20 +277,23 @@ def build_onboarding_fixture(mode):
         control._start_button.set_label(message)
         control._start_button.set_sensitive(False)
 
+    def open_settings():
+        view = settings_window.SettingsWindow(
+            holder["control"].window, settings, lambda value: save_polish(value, None),
+            polish_has_key=lambda: True, save_polish=save_polish, test_polish=test_endpoint)
+        holder["preferences"] = view
+        view.show()
+
     actions = SetupActions(
         test_voice=test_voice,
         cancel_preview=cancel_preview,
-        open_settings=lambda: None,
+        open_settings=open_settings,
         is_preview_testing=lambda: holder["preview"],
         summary=lambda: summary,
         complete_setup=complete_setup,
         apply_key=apply_key,
         capture_key=capture_key,
         cancel_key_capture=cancel_key_capture,
-        polish_settings=lambda: settings,
-        polish_has_key=lambda: True,
-        save_polish=save_polish,
-        test_polish=test_endpoint,
         apply_microphone=apply_microphone,
         apply_asr_provider=apply_asr_provider,
         asr_has_key=lambda: bool(holder["asr_keys"].get(summary["asr_provider"])),
@@ -318,6 +322,8 @@ def build_onboarding_fixture(mode):
         login = holder.get("login")
         if login:
             login.destroy()
+        if holder.get("preferences"):
+            holder["preferences"].window.destroy()
         control.destroy()
 
     return cleanup
