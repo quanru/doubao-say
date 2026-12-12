@@ -10,7 +10,7 @@ cases:
       - aiWaitFor:
           prompt: The synthetic sign-in window is gone and Doubao Say remains on Sign in.
           options: { timeoutMs: 30000, checkIntervalMs: 1000 }
-      - aiAssert: Doubao Say remains on Sign in and the right-arrow Next button is disabled.
+      - aiAssert: Doubao Say remains on Sign in and the Next button is hidden.
       - aiTap: The large blue full-width Open Doubao sign-in button near the bottom of the central Sign in panel
       - aiWaitFor:
           prompt: The CI-only Synthetic Doubao sign-in window is visible again.
@@ -30,12 +30,12 @@ cases:
       - aiWaitFor:
           prompt: The Doubao Say page heading says Microphone and the page offers Check microphone · 3 seconds.
           options: { timeoutMs: 30000, checkIntervalMs: 1000 }
-      - aiTap: Left-arrow Previous button in the fixed top navigation
+      - aiTap: Round back button with a left chevron in the top navigation
       - aiWaitFor:
           prompt: The Sign in step shows the signed-in account status and Sign in again or change account.
           options: { timeoutMs: 30000, checkIntervalMs: 1000 }
-      - aiAssert: The Sign in step shows the heading Sign in to Doubao; left-arrow Previous is disabled, right-arrow Next is enabled, and the account status says Signed in.
-      - aiTap: Right-arrow Next button in the fixed top navigation
+      - aiAssert: The Sign in step shows the heading Sign in to Doubao; the back button is hidden, Next is enabled, and the account status says Signed in.
+      - aiTap: Next button with a right chevron in the top navigation
       - aiWaitFor:
           prompt: The Microphone step shows Check your microphone.
           options: { timeoutMs: 30000, checkIntervalMs: 1000 }
@@ -46,18 +46,18 @@ cases:
       - aiAssert: The Shortcut step shows Choose a shortcut and has no Voice polishing switch.
       - computer.selectTriggerPreset: { preset: Disabled }
       - aiAssert: Active trigger says Disabled, and the shortcut dropdown remains available.
-      - aiTap: Right-arrow Next button in the fixed top navigation
+      - aiTap: Next button with a right chevron in the top navigation
       - aiWaitFor:
           prompt: The current step is still Shortcut and the message Choose an enabled trigger to continue is visible.
           options: { timeoutMs: 30000, checkIntervalMs: 1000 }
       - computer.selectTriggerPreset: { preset: F8 }
       - aiAssert: Active trigger shows F8 and F8 is selected in the trigger dropdown.
-      - aiTap: Right-arrow Next button in the fixed top navigation
-      - aiHover: The Voice test heading in the content panel, away from the navigation arrows
+      - aiTap: Next button with a right chevron in the top navigation
+      - aiHover: The Voice test heading in the content panel, away from the navigation buttons
       - aiWaitFor:
-          prompt: The Voice test heading reads Try a sentence. In the top navigation, the right-arrow Next button is dimmed and disabled compared with the enabled left-arrow Previous button.
+          prompt: The Voice test heading reads Try a sentence. In the top navigation, the round back button is enabled and there is no Next button.
           options: { timeoutMs: 30000, checkIntervalMs: 1000 }
-      - aiTap: Left-arrow Previous button in the fixed top navigation
+      - aiTap: Round back button with a left chevron in the top navigation
       - aiWaitFor:
           prompt: The Shortcut step is visible again.
           options: { timeoutMs: 30000, checkIntervalMs: 1000 }
@@ -117,22 +117,22 @@ cases:
     steps:
       - fixture.prepare: { mode: microphone-gate }
       - aiAssert: The visible Doubao Say window starts on the Microphone step, shows Synthetic microphone one, and offers Check microphone · 3 seconds.
-      - aiTap: Right-arrow Next button in the fixed top navigation
+      - aiTap: Next button with a right chevron in the top navigation
       - aiWaitFor:
           prompt: The current step is Shortcut and the active trigger is enabled.
           options: { timeoutMs: 30000, checkIntervalMs: 1000 }
-      - aiTap: Right-arrow Next button in the fixed top navigation
+      - aiTap: Next button with a right chevron in the top navigation
       - aiScroll:
           options: { direction: down, scrollType: singleAction, distance: 500 }
       - aiWaitFor:
           prompt: Voice test is visible and Finish setup is fully visible.
           options: { timeoutMs: 30000, checkIntervalMs: 1000 }
       - aiAssert: The Finish setup button is visibly disabled.
-      - aiTap: Left-arrow Previous button in the fixed top navigation
+      - aiTap: Round back button with a left chevron in the top navigation
       - aiWaitFor:
           prompt: The current step is Shortcut.
           options: { timeoutMs: 30000, checkIntervalMs: 1000 }
-      - aiTap: Left-arrow Previous button in the fixed top navigation
+      - aiTap: Round back button with a left chevron in the top navigation
       - aiWaitFor:
           prompt: The Microphone step and Check microphone · 3 seconds button are visible.
           options: { timeoutMs: 30000, checkIntervalMs: 1000 }
@@ -141,11 +141,11 @@ cases:
           prompt: The visible feedback says Microphone is working and instructs the user to continue to the Shortcut step.
           options: { timeoutMs: 30000, checkIntervalMs: 1000 }
       - aiAssert: The microphone result says Microphone is working and Synthetic microphone one remains selected.
-      - aiTap: Right-arrow Next button in the fixed top navigation
+      - aiTap: Next button with a right chevron in the top navigation
       - aiWaitFor:
           prompt: The current step is Shortcut and the active trigger is enabled.
           options: { timeoutMs: 30000, checkIntervalMs: 1000 }
-      - aiTap: Right-arrow Next button in the fixed top navigation
+      - aiTap: Next button with a right chevron in the top navigation
       - aiScroll:
           options: { direction: down, scrollType: singleAction, distance: 500 }
       - aiWaitFor:
@@ -192,7 +192,7 @@ cases:
       - aiWaitFor:
           prompt: The page title is Recognition and the empty API Key field is visible.
           options: { timeoutMs: 30000, checkIntervalMs: 1000 }
-      - aiAssert: Open Doubao sign-in is hidden, and both Test API key and right-arrow Next are disabled while the API Key is empty.
+      - aiAssert: While the API Key is empty, Open Doubao sign-in and Next are hidden, and Test API key is disabled.
       - aiAct: Enter synthetic-ci-key in the API Key field. Then scroll down within the Recognition page until the Test API key button and the credential status below it are fully visible.
       - aiWaitFor:
           prompt: The API Key field is empty with the Saved — leave blank to keep placeholder, API key saved automatically is visible, and Test API key is enabled.
@@ -202,7 +202,7 @@ cases:
       - aiWaitFor:
           prompt: The result says API key accepted by synthetic endpoint and the page reports API key saved.
           options: { timeoutMs: 30000, checkIntervalMs: 1000 }
-      - aiTap: Right-arrow Next button in the fixed top navigation
+      - aiTap: Next button with a right chevron in the top navigation
       - aiWaitFor:
           prompt: The Microphone step shows Check your microphone.
           options: { timeoutMs: 30000, checkIntervalMs: 1000 }
@@ -244,22 +244,22 @@ cases:
       - aiWaitFor:
           prompt: The visible feedback says Microphone saved and requires a new three-second check.
           options: { timeoutMs: 30000, checkIntervalMs: 1000 }
-      - aiTap: Right-arrow Next button in the fixed top navigation
+      - aiTap: Next button with a right chevron in the top navigation
       - aiWaitFor:
           prompt: The current step is Shortcut and the active trigger is enabled.
           options: { timeoutMs: 30000, checkIntervalMs: 1000 }
-      - aiTap: Right-arrow Next button in the fixed top navigation
+      - aiTap: Next button with a right chevron in the top navigation
       - aiScroll:
           options: { direction: down, scrollType: singleAction, distance: 500 }
       - aiWaitFor:
           prompt: Voice test is visible and Finish setup is fully visible.
           options: { timeoutMs: 30000, checkIntervalMs: 1000 }
       - aiAssert: The Finish setup button is visibly disabled.
-      - aiTap: Left-arrow Previous button in the fixed top navigation
+      - aiTap: Round back button with a left chevron in the top navigation
       - aiWaitFor:
           prompt: The current step is Shortcut.
           options: { timeoutMs: 30000, checkIntervalMs: 1000 }
-      - aiTap: Left-arrow Previous button in the fixed top navigation
+      - aiTap: Round back button with a left chevron in the top navigation
       - aiWaitFor:
           prompt: The Microphone step and Check microphone · 3 seconds button are visible.
           options: { timeoutMs: 30000, checkIntervalMs: 1000 }
@@ -268,11 +268,11 @@ cases:
           prompt: The visible feedback says Microphone is working and Synthetic microphone two remains selected.
           options: { timeoutMs: 30000, checkIntervalMs: 1000 }
       - aiAssert: The microphone result says Microphone is working and Synthetic microphone two remains selected.
-      - aiTap: Right-arrow Next button in the fixed top navigation
+      - aiTap: Next button with a right chevron in the top navigation
       - aiWaitFor:
           prompt: The current step is Shortcut and the active trigger is enabled.
           options: { timeoutMs: 30000, checkIntervalMs: 1000 }
-      - aiTap: Right-arrow Next button in the fixed top navigation
+      - aiTap: Next button with a right chevron in the top navigation
       - aiScroll:
           options: { direction: down, scrollType: singleAction, distance: 500 }
       - aiWaitFor:
@@ -289,11 +289,11 @@ cases:
           prompt: The active trigger and trigger dropdown both show the control symbol ⌃ plus F8.
           options: { timeoutMs: 30000, checkIntervalMs: 1000 }
       - aiAssert: The active and selected trigger is the custom shortcut ⌃ plus F8.
-      - aiTap: Right-arrow Next button in the fixed top navigation
+      - aiTap: Next button with a right chevron in the top navigation
       - aiWaitFor:
           prompt: Voice test is visible.
           options: { timeoutMs: 30000, checkIntervalMs: 1000 }
-      - aiTap: Left-arrow Previous button in the fixed top navigation
+      - aiTap: Round back button with a left chevron in the top navigation
       - aiWaitFor:
           prompt: Shortcut is visible again and still shows the custom shortcut.
           options: { timeoutMs: 30000, checkIntervalMs: 1000 }

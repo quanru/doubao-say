@@ -174,6 +174,10 @@ class ControlWindow:
                                               tr("Not signed in", "尚未登录"))
                 self._login_button.set_label(tr("Sign in again / change account", "重新登录或更换账号") if logged_in else
                                              tr("Open Doubao sign-in", "打开豆包登录"))
+                if logged_in:
+                    self._login_button.remove_css_class("suggested-action")
+                else:
+                    self._login_button.add_css_class("suggested-action")
                 self._login_button.set_visible(True)
             self._asr_details.set_visible(uses_api_key)
             if self._asr_help:
@@ -222,6 +226,42 @@ class ControlWindow:
                 self._voice_button.add_css_class("suggested-action")
         self._sync_navigation(summary)
 
+    def _build_navigation(self):
+        navigation = Gtk.CenterBox()
+        navigation.add_css_class("step-navigation")
+
+        previous = tr("Previous step", "上一步")
+        self._back_button = Gtk.Button.new_from_icon_name("go-previous-symbolic")
+        self._back_button.set_valign(Gtk.Align.CENTER)
+        self._back_button.set_tooltip_text(previous)
+        self._back_button.update_property([Gtk.AccessibleProperty.LABEL], [previous])
+        self._back_button.connect("clicked", self._go_previous)
+        navigation.set_start_widget(self._back_button)
+
+        step = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=7, valign=Gtk.Align.CENTER)
+        title = Gtk.Box(spacing=9, halign=Gtk.Align.CENTER)
+        self._counter = Gtk.Label()
+        self._counter.add_css_class("step-count")
+        self._step_label = Gtk.Label(wrap=True)
+        self._step_label.add_css_class("step-current")
+        title.append(self._counter)
+        title.append(self._step_label)
+        step.append(title)
+        self._progress = Gtk.LevelBar(mode=Gtk.LevelBarMode.DISCRETE, halign=Gtk.Align.CENTER)
+        self._progress.update_property([Gtk.AccessibleProperty.LABEL], [tr("Setup progress", "设置进度")])
+        step.append(self._progress)
+        navigation.set_center_widget(step)
+
+        forward = Gtk.Box(spacing=6)
+        forward.append(Gtk.Label(label=tr("Next", "继续")))
+        forward.append(Gtk.Image.new_from_icon_name("go-next-symbolic"))
+        self._next_button = Gtk.Button(child=forward, valign=Gtk.Align.CENTER)
+        self._next_button.add_css_class("step-next")
+        self._next_button.set_tooltip_text(tr("Next step", "下一步"))
+        self._next_button.connect("clicked", self._go_next)
+        navigation.set_end_widget(self._next_button)
+        return navigation
+
     def _ensure_window(self):
         if self._window:
             return
@@ -258,27 +298,7 @@ class ControlWindow:
         header.append(settings)
         outer.append(header)
 
-        navigation = Gtk.Box(spacing=8, homogeneous=True)
-        navigation.add_css_class("step-navigation")
-        self._back_button = Gtk.Button(label="←")
-        self._back_button.set_tooltip_text(tr("Previous step", "上一步"))
-        self._back_button.connect("clicked", self._go_previous)
-        self._step_label = Gtk.Label(xalign=0.5, wrap=True)
-        self._step_label.add_css_class("step-current")
-        self._next_button = Gtk.Button(label="→")
-        self._next_button.set_tooltip_text(tr("Next step", "下一步"))
-        self._next_button.connect("clicked", self._go_next)
-        navigation.append(self._back_button)
-        step = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2, valign=Gtk.Align.CENTER)
-        self._counter = Gtk.Label()
-        self._counter.add_css_class("step-count")
-        step.append(self._counter)
-        step.append(self._step_label)
-        navigation.append(step)
-        navigation.append(self._next_button)
-        outer.append(navigation)
-        self._progress = Gtk.ProgressBar()
-        outer.append(self._progress)
+        outer.append(self._build_navigation())
 
         content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=18)
         self._scroll = Gtk.ScrolledWindow(vexpand=True)
@@ -417,6 +437,7 @@ class ControlWindow:
                                     self._actions.complete_setup, True)
         button(footer, tr("Quit application", "退出应用"), self._on_quit)
         outer.append(footer)
+        self._progress.set_max_value(len(self._pages))
         if self._actions.summary().get("onboarding_complete"):
             self._stack.set_visible_child_name("voice")
         elif self._app_state.login_status == LoginStatus.LOGGED_IN:
@@ -457,14 +478,16 @@ class ControlWindow:
         if self._start_button:
             self._start_button.set_visible(current == "voice")
         self._counter.set_text(f"{index + 1} / {len(self._pages)}")
-        self._progress.set_fraction((index + 1) / len(self._pages))
+        self._progress.set_value(index + 1)
         if summary is None:
             summary = self._actions.summary()
         busy = self._actions.is_preview_testing() or summary.get("microphone_active", False)
+        self._back_button.set_visible(index > 0)
         self._back_button.set_sensitive(index > 0 and not busy)
         can_advance = index < len(self._pages) - 1
         if current == "account":
             can_advance = can_advance and self._app_state.login_status == LoginStatus.LOGGED_IN
+        self._next_button.set_visible(can_advance)
         self._next_button.set_sensitive(can_advance and not busy)
         if can_advance and (current != "microphone" or summary.get("microphone_ok")):
             self._next_button.add_css_class("suggested-action")

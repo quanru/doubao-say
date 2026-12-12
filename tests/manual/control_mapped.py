@@ -39,7 +39,9 @@ def run_language():
             assert root.get_width() + 32 <= window.get_width() + 1, (
                 language, root.get_width(), window.get_width())
             for widget in (control._back_button, control._step_label,
-                           control._next_button):
+                           control._progress, control._next_button):
+                if not widget.get_visible():
+                    continue
                 valid, bounds = widget.compute_bounds(window)
                 assert valid and bounds.get_x() >= 0
                 assert bounds.get_x() + bounds.get_width() <= window.get_width() + 1

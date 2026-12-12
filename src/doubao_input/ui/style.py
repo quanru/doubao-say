@@ -27,29 +27,70 @@ _CSS = """
 }
 
 .doubao-window .step-navigation {
-  background-color: alpha(@theme_fg_color, 0.055);
-  border: 1px solid alpha(@theme_fg_color, 0.10);
-  border-radius: 16px;
-  padding: 6px;
+  min-height: 44px;
 }
 
 .doubao-window .step-navigation button {
-  min-height: 38px;
-  border-radius: 9px;
-  padding-left: 6px;
-  padding-right: 6px;
-  font-size: 22px;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0;
+  border: none;
+  border-radius: 999px;
+  background: alpha(@theme_fg_color, 0.065);
+  box-shadow: none;
+  text-shadow: none;
   font-weight: 600;
 }
 
+.doubao-window .step-navigation button.step-next {
+  padding: 0 14px 0 19px;
+}
+
+.doubao-window .step-navigation button:hover:not(:disabled) {
+  background: alpha(@theme_fg_color, 0.12);
+}
+
+.doubao-window .step-navigation button.suggested-action:not(:disabled) {
+  background: mix(@theme_selected_bg_color, @theme_fg_color, 0.22);
+  color: @theme_selected_fg_color;
+}
+
+.doubao-window .step-navigation button.suggested-action:hover:not(:disabled) {
+  background: shade(mix(@theme_selected_bg_color, @theme_fg_color, 0.22), 0.93);
+}
+
+.doubao-window .step-navigation button:active:not(:disabled) {
+  opacity: 0.82;
+}
+
 .doubao-window .step-count {
-  font-size: 12px;
-  opacity: 0.8;
+  font-size: 14px;
+  font-weight: 500;
+  opacity: 0.72;
 }
 
 .doubao-window .step-current {
-  font-size: 16px;
+  font-size: 15px;
   font-weight: 700;
+}
+
+.doubao-window .step-navigation levelbar trough {
+  padding: 0;
+  background: none;
+  border: none;
+}
+
+.doubao-window .step-navigation levelbar block {
+  min-height: 4px;
+  min-width: 27px;
+  margin: 0 2px;
+  border: none;
+  border-radius: 4px;
+  background: alpha(@theme_fg_color, 0.13);
+}
+
+.doubao-window .step-navigation levelbar block.filled {
+  background: mix(shade(@theme_selected_bg_color, 1.2), @theme_fg_color, 0.32);
 }
 
 .doubao-window .setup-card,

@@ -360,9 +360,10 @@ actual behavior. Remove API keys, cookies and personal transcripts from attachme
 
 ## Control center and recovery
 
-The control center contains the four setup pages, without a separate Home or
-completion page. Reopen it from the tray whenever you want to test or change a
-setting. The tray's **Copy recent result** action recovers the last in-memory
+The four segments at the top of the Linux control center show your setup step.
+Use the left chevron to go back or **Next** to continue. After the voice test,
+choose **Finish setup**. Reopen the control center from the tray at any time.
+The tray's **Copy recent result** action recovers the last in-memory
 result. Escape cancels recording or pending input.
 On Hyprland's Lua configuration, Escape is temporarily consumed during dictation,
 polishing and pending paste, so it does not also exit the foreground TUI. Idle
