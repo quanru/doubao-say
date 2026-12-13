@@ -1,0 +1,21 @@
+[
+  {"id":"ambiguous-right","heard":"权利","window":"权力","context":"权力","expected":"权利","phonetic":true},
+  {"id":"ambiguous-term","heard":"期中","window":"其中","context":"其中","expected":"期中","phonetic":true},
+  {"id":"name","heard":"请联系沈许宁","window":"产品负责人：沈栩宁","context":"产品负责人：沈栩宁","expected":"请联系沈栩宁","phonetic":true},
+  {"id":"nasal","heard":"京牌","window":"金牌","context":"金牌","expected":"京牌","phonetic":true},
+  {"id":"initial","heard":"诗歌的作者是诗人","window":"私人","context":"私人","expected":"诗歌的作者是诗人","phonetic":true},
+  {"id":"flowers","heard":"摘花","window":"栽花","context":"栽花","expected":"摘花","phonetic":true},
+  {"id":"custom-name","heard":"涡轮狗。","window":"窝抡狗","context":"窝抡狗","expected":"涡轮狗。","phonetic":true},
+  {"id":"fabric","heard":"初步","window":"粗布","context":"粗布","expected":"初步","phonetic":true},
+  {"id":"order-number","heard":"请查看当号","window":"单号","context":"单号","expected":"请查看单号","phonetic":true},
+  {"id":"display","heard":"商品成列","window":"陈列","context":"陈列","expected":"商品陈列","phonetic":true},
+  {"id":"mixed","heard":"请打开 deep seek","window":"DeepSeek","context":"DeepSeek","expected":"请打开 DeepSeek","phonetic":false},
+  {"id":"identifier","heard":"请保留 userID","window":"userID","context":"userID","expected":"请保留 userID","phonetic":false},
+  {"id":"amount","heard":"12 月 3 日支付 1,038.50 元","window":"无关草稿","context":"","expected":"12 月 3 日支付 1,038.50 元","phonetic":false},
+  {"id":"self-correction","heard":"周三上线，不对，周四上线。","window":"周四上线","context":"周四上线","expected":"周四上线。","phonetic":false},
+  {"id":"common-word","heard":"open the file","window":"the ledger","context":"","expected":"open the file","phonetic":false},
+  {"id":"common-pair","heard":"我们继续","window":"我们的草稿","context":"","expected":"我们继续","phonetic":false},
+  {"id":"number-only","heard":"pay 12 dollars","window":"12 unrelated notes","context":"","expected":"pay 12 dollars","phonetic":false},
+  {"id":"unrelated-focus","heard":"明天下雨","window":"其他草稿","context":"","expected":"明天下雨","phonetic":false},
+  {"id":"legitimate","heard":"邮件附件已发送","window":"项目清单","context":"","expected":"邮件附件已发送","phonetic":false}
+]

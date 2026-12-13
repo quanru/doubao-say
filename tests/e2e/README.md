@@ -141,7 +141,7 @@ polishing changes stay in memory; `ci-fail-model` produces a synthetic endpoint
 error, while `ci-ok-model` succeeds without network traffic.
 Navigation and trigger controls are located from visible labels rather than
 fixed screen coordinates. Microphone readiness cases visit the intervening
-Trigger key page before Voice test, and endpoint cases scroll the result into
+Shortcut page before Voice test. Endpoint cases open Settings → Voice polishing and scroll the result into
 view before checking the full feedback. The assertions still verify the
 original readiness gates, saved values, and complete endpoint responses.
 

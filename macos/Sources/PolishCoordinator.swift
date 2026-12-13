@@ -4,6 +4,9 @@ import AppKit
 @MainActor
 final class PolishCoordinator {
     private var captureID = UUID()
+    private var recordingPID: pid_t?
+    private var recordingWindow: AXUIElement?
+    func hasCachedResult(for text: String) -> Bool { snapshot == text && cachedPolished && cached != nil }
     private var candidates: [ScreenContext.Candidate] = []
     private var generation = UUID()
     private var client: PolishClient?
@@ -31,15 +34,29 @@ final class PolishCoordinator {
         cancel(); self.settings = settings; self.key = key
         guard settings.polishEnabled, !key.isEmpty, let pid = NSWorkspace.shared.frontmostApplication?.processIdentifier,
               pid != ProcessInfo.processInfo.processIdentifier else { return }
+        recordingPID = pid
+        guard settings.screenContextEnabled, let window = ScreenContext.focusedWindow(pid) else { return }
+        recordingWindow = window
         let id = captureID
         DispatchQueue.global(qos: .userInitiated).async { [weak self, captureContext] in
             let snapshot = captureContext(pid)
             DispatchQueue.main.async { [weak self] in
                 guard let self, self.captureID == id else { return }
-                self.candidates = snapshot
+                if self.sameWindow() { self.candidates = snapshot }
             }
         }
     }
+    private func sameWindow() -> Bool {
+        guard let pid = recordingPID, NSWorkspace.shared.frontmostApplication?.processIdentifier == pid,
+              let window = recordingWindow, let current = ScreenContext.focusedWindow(pid),
+              CFEqual(window, current) else {
+            recordingWindow = nil
+            candidates = []
+            return false
+        }
+        return true
+    }
+
     func update(text: String, speaking: Bool) {
         let changed = currentText != text
         currentText = text; self.speaking = speaking
@@ -103,15 +120,19 @@ final class PolishCoordinator {
                 self.onPreview?(result ?? text, false)
             }
         }
-        if let spelling = ScreenContext.repeatedSpelling(text, candidates: candidates) {
-            request.completion?(spelling, nil)
-            return
+        var options = settings
+        let app = NSWorkspace.shared.frontmostApplication
+        if app?.processIdentifier == recordingPID, let rule = settings.rule(for: app?.bundleIdentifier) {
+            let instruction = ApplicationRule.instructions[rule.style] ?? ""
+            options.polishPromptZH = PersonalVocabulary.prompt(settings.polishPromptZH + "\n" + instruction, words: rule.terms)
+            options.polishPromptEN = PersonalVocabulary.prompt(settings.polishPromptEN + "\n" + instruction, words: rule.terms)
         }
-        request.start(text: text, settings: settings, apiKey: key, screenContext: ScreenContext.select(candidates, for: text))
+        let context = !candidates.isEmpty && sameWindow() ? ScreenContext.select(candidates, for: text) : ""
+        request.start(text: text, settings: options, apiKey: key, screenContext: context)
     }
     private func invalidateRequest() { generation = UUID(); client?.cancel(); client = nil }
     func cancel() {
-        captureID = UUID(); candidates = []
+        captureID = UUID(); candidates = []; recordingWindow = nil; recordingPID = nil
         timer?.cancel(); timer = nil; invalidateRequest()
         snapshot = ""; cached = nil; cachedPolished = false; finalCompletion = nil; finalOriginal = ""; currentText = ""; speaking = false
     }

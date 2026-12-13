@@ -1,6 +1,7 @@
 """The enable preference owns AIOC standby; reconnect is only an error action."""
 from gi.repository import Gtk
 from doubao_input.i18n import tr
+from doubao_input.ui.style import feedback_label, preference_line, setting_hint
 from doubao_input.radio.receiver import radio_sources
 
 
@@ -9,26 +10,23 @@ class RadioSettings(Gtk.Box):
         super().__init__(orientation=Gtk.Orientation.VERTICAL, spacing=10)
         self.settings, self.save, self.toggle, self.listening = settings, save, toggle, listening
         self.updating = False
-        self.enabled = Gtk.CheckButton(label=tr("Walkie-talkie (AIOC)", "对讲机（AIOC）"))
-        self.append(self.enabled)
+        self.enabled = Gtk.Switch()
+        self.append(preference_line(tr("Walkie-talkie (AIOC)", "对讲机（AIOC）"), self.enabled))
         self.details = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
         self.append(self.details)
-        self.details.append(Gtk.Label(xalign=0, wrap=True, label=tr(
-            "Enable once, then hold your radio’s PTT to dictate into the current app. Detected speech is sent to your recognition service. The overlay appears on speech, not PTT press. Ends after 2 seconds of quiet. No transmission.",
-            "启用后，按住手台 PTT 说话，即可向当前应用输入文字。检测到说话后上传到所选识别服务。说话后显示悬浮窗，静音 2 秒结束；无法读取远端 PTT，不发射回复。")))
+        self.details.append(setting_hint(tr(
+            "Standby resumes on reconnect. Detected speech goes to your recognition service. Hold PTT to speak. Two seconds of silence ends the call. Receive only.",
+            "连接后自动待机，只收不发。按住 PTT 说话，语音会上传至识别服务。静音 2 秒结束。")))
         self.source = Gtk.DropDown.new_from_strings([])
-        self.details.append(self.source)
+        self.details.append(preference_line(tr("Radio input", "音频输入"), self.source))
         self.auto_input = Gtk.CheckButton(label=tr("Enter text into the current window", "将文字输入当前窗口"))
         self.details.append(self.auto_input)
-        self.details.append(Gtk.Label(xalign=0, wrap=True, label=tr(
-            "Uses the normal dictation input settings. Turn off to keep text for copying. Consecutive radio calls can buffer one next call for up to 15 seconds. Calls during other operations are skipped.",
-            "沿用普通听写的输入设置；关闭后只保留文字，供手动复制。连续呼叫时可暂存下一段，最长 15 秒；其他操作期间的新呼叫会跳过。")))
-        line = Gtk.Box(spacing=10)
-        line.append(Gtk.Label(label=tr("Speech threshold", "声音检测阈值"), hexpand=True, xalign=0))
+        self.details.append(setting_hint(tr(
+            "When off, copy text manually. One follow-up call can wait up to 15 seconds. Other busy calls are skipped.",
+            "关闭后可手动复制。连续呼叫时暂存下一段，最长 15 秒。其他操作期间跳过新呼叫。")))
         self.threshold = Gtk.SpinButton.new_with_range(0.001, 0.2, 0.001)
         self.threshold.set_digits(3)
-        line.append(self.threshold)
-        self.details.append(line)
+        self.details.append(preference_line(tr("Speech threshold", "声音阈值"), self.threshold))
         actions = Gtk.Box(spacing=10)
         self.listen = Gtk.Button()
         self.listen.connect("clicked", self._toggle)
@@ -37,10 +35,10 @@ class RadioSettings(Gtk.Box):
         actions.append(self.listen)
         actions.append(refresh)
         self.details.append(actions)
-        self.message = Gtk.Label(xalign=0, wrap=True)
+        self.message = feedback_label()
         self.details.append(self.message)
         self.refresh()
-        self.enabled.connect("toggled", self._enabled_changed)
+        self.enabled.connect("notify::active", self._enabled_changed)
         self.source.connect("notify::selected", self._changed)
         self.auto_input.connect("toggled", self._changed)
         self.threshold.connect("value-changed", self._changed)

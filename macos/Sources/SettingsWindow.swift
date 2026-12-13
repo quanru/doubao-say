@@ -10,15 +10,15 @@ struct SettingsView: View {
     @AppStorage("language") private var language = "system"
     private var pages: [(String, String, String)] { [
         ("setup", L("Setup", "使用准备"), "checkmark.circle"),
-        ("recognition", L("Recognition", "识别服务"), "waveform"),
-        ("polishing", L("Polishing", "语音润色"), "sparkles"),
-        ("shortcuts", L("Shortcuts", "快捷键"), "keyboard"),
-        ("devices", L("Input devices", "输入设备"), "antenna.radiowaves.left.and.right"),
         ("general", L("General", "通用"), "gearshape"),
+        ("recognition", L("Recognition", "语音识别"), "waveform"),
+        ("shortcuts", L("Shortcuts", "快捷键"), "keyboard"),
+        ("polishing", L("Voice polishing", "语音润色"), "sparkles"),
+        ("vocabulary", L("Vocabulary", "个人词汇"), "character.book.closed"),
+        ("history", L("Dictation history", "听写历史"), "clock"),
         ("result", L("Recent text", "最近文字"), "text.alignleft"),
-        ("vocabulary", L("Personal vocabulary", "个人词汇"), "character.book.closed"),
-        ("history", L("Input history", "输入历史"), "clock"),
-        ("updates", L("Updates", "软件更新"), "arrow.triangle.2.circlepath") ] }
+        ("appearance", L("Appearance", "外观"), "paintpalette"),
+        ("updates", L("About", "关于"), "info.circle") ] }
     private var pageTitle: String { pages.first { $0.0 == model.selectedTab }?.1 ?? L("Settings", "设置") }
     var body: some View {
         HStack(spacing: 0) {
@@ -51,8 +51,7 @@ struct SettingsView: View {
                             ? page.1 + L(", update available: ", "，有可用更新：") + state.updateVersion : page.1)
                 }
                 Spacer()
-                Text(L("Settings", "设置")).font(.caption).foregroundColor(.secondary).padding(12)
-            }.padding(10).frame(width: 170).background(Color(nsColor: .controlBackgroundColor))
+            }.padding(10).frame(width: 188).background(Color(nsColor: .controlBackgroundColor))
             Divider()
             VStack(alignment: .leading, spacing: 0) {
                 Text(pageTitle).font(.system(size: 20, weight: .semibold)).padding(24)
@@ -74,12 +73,12 @@ struct SettingsView: View {
                             .font(.callout).foregroundColor(.secondary).fixedSize(horizontal: false, vertical: true)
                     }
                     HStack {
-                        Text(model.saveStatus.isEmpty ? L("Settings are saved automatically.", "设置自动保存。") : model.saveStatus)
+                        Text(model.saveStatus.isEmpty ? L("Autosave on", "自动保存") : model.saveStatus)
                             .font(.caption).foregroundColor(.secondary)
                         if model.selectedTab == "setup" {
                             Spacer()
                             Link(
-                                L("Mac setup guide", "Mac 使用准备指南"),
+                                L("Setup guide", "使用指南"),
                                 destination: setupGuideURL
                             ).font(.caption)
                         }
@@ -105,7 +104,8 @@ struct SettingsView: View {
         case "recognition": recognition
         case "polishing": polishing
         case "shortcuts": shortcuts
-        case "devices": inputDevices
+        case "devices": shortcuts
+        case "appearance": appearance
         case "general": general
         case "result": result
         case "vocabulary": PersonalVocabularyView(settingsModel: model)
@@ -116,6 +116,11 @@ struct SettingsView: View {
     }
     private var updatePage: some View {
         Form {
+            Button(L("Copy diagnostics", "复制诊断信息")) {
+                let settings = SettingsStore.shared.value
+                PasteHelper.copyOnly("Doubao Say macOS\nVersion: \(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "development")\nSystem: \(ProcessInfo.processInfo.operatingSystemVersionString)\nProvider: \(settings.provider.rawValue)\nShortcut: \(settings.shortcut.label)\nPolishing: \(settings.polishEnabled)\nInput: \(settings.inputMethod)\nDelivery: \(state.inputDiagnostic)\nMicrophone check: \(state.microphoneChecked)\nVoice check: \(state.voiceChecked)")
+                model.feedback = L("Diagnostics copied without credentials, device IDs or transcripts.", "已复制诊断信息，不含凭证、设备标识或转写。")
+            }
             Text(L("Current version: ", "当前版本：") + (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "development"))
             Text(state.updateStatus.isEmpty ? L("Updates are checked automatically once a day.", "每天自动检查更新。") : state.updateStatus)
             if !state.updateVersion.isEmpty {
@@ -135,21 +140,20 @@ struct SettingsView: View {
                         .buttonStyle(.borderedProminent).disabled(state.updateChecking)
                 }
             }
-            Text(L("Updates preserve your settings and login. Finish dictation before installing; the previous app is kept as a backup.", "更新保留设置和登录。请结束听写后安装，旧应用会保留为备份。"))
+            Text(L("Finish dictation before updating. Your settings, sign-in and a backup of the app are kept.", "请先结束听写。更新会保留设置和登录信息，并备份旧版。"))
         }.formStyle(.grouped).padding(8)
     }
-    private var setupTitles: [String] { [L("Recognition", "识别服务"), L("Microphone", "麦克风"), L("Shortcut", "快捷键"), L("Voice test", "语音试说")] }
+    private var setupTitles: [String] { [L("Recognition", "识别服务"), L("Microphone", "麦克风"), L("Shortcut", "快捷键"), L("Voice test", "试说")] }
     @ViewBuilder private var setup: some View {
         if model.showsSetupWizard {
             setupWizard
         } else {
             VStack(alignment: .leading, spacing: 16) {
-                Label(L("Setup complete", "使用准备已完成"), systemImage: "checkmark.circle.fill")
+                Label(L("Setup complete", "准备就绪"), systemImage: "checkmark.circle.fill")
                     .font(.headline).foregroundColor(.green)
-                Text(L("You have already completed setup. Your settings are kept when the app is restarted or updated.", "你已完成使用准备。重启或更新应用后，已有设置会保留。"))
                 Button(L("Open general settings", "打开通用设置")) { model.selectedTab = "general" }
                     .buttonStyle(.borderedProminent)
-                Button(L("Run setup again", "重新检查使用准备")) { model.repeatSetup() }
+                Button(L("Run setup again", "重新检查")) { model.repeatSetup() }
                     .disabled(model.setupBusy)
                 Spacer()
             }.padding(24)
@@ -174,6 +178,8 @@ struct SettingsView: View {
             }.padding(.horizontal, 16)
             Text(L("Step ", "第 ") + "\(model.setupStep + 1) / 4 · " + setupTitles[model.setupStep])
                 .font(.headline).padding(.horizontal, 16)
+            ProgressView(value: Double(model.setupStep + 1), total: 4)
+                .padding(.horizontal, 16).accessibilityHidden(true)
             setupContent.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             HStack {
                 Button(L("Back", "上一步")) { model.previousSetupStep() }.disabled(model.setupStep == 0 || model.setupBusy)
@@ -188,6 +194,7 @@ struct SettingsView: View {
             }.padding(.horizontal, 16)
         }.padding(.vertical, 20)
         .onReceive(Timer.publish(every: 0.5, on: .main, in: .common).autoconnect()) { _ in
+            guard model.setupStep >= 2 else { return }
             let ready = model.shortcutReady?() ?? false
             if model.shortcutAvailable != ready { model.shortcutAvailable = ready }
         }
@@ -197,34 +204,36 @@ struct SettingsView: View {
         case 0: recognition
         case 1:
             Form {
-                Text(L("Select the microphone you will use, then speak normally during the three-second check.", "选择要使用的麦克风，然后在三秒检查期间正常说话。"))
+                Text(L("Speak normally during the check. Audio stays on your Mac.", "检查时正常说话即可，音频仅在本机处理。"))
                 microphonePicker
-                Button(L("Check microphone · 3 seconds", "检查麦克风 · 三秒")) { model.checkMicrophone() }.disabled(model.setupBusy)
+                Button(L("Check microphone · 3 seconds", "检查麦克风 · 3 秒")) { model.checkMicrophone() }.disabled(model.setupBusy)
                 Label(state.microphoneChecked ? L("Microphone checked", "麦克风检查通过") : L("Microphone check pending", "请先检查麦克风"), systemImage: state.microphoneChecked ? "checkmark.circle.fill" : "circle")
                     .foregroundColor(state.microphoneChecked ? .green : .secondary)
                 ProgressView(value: min(state.rms * 10, 1))
-                Text(L("This check stays on your Mac and sends no audio to a recognition service.", "此步骤仅在本机检查，不向识别服务发送音频。"))
             }.formStyle(.grouped).padding(8)
         case 2:
             Form {
-                Text(L("Allow Accessibility and Input Monitoring in System Settings → Privacy & Security to use global shortcuts. Restart the app if macOS asks.", "请在系统设置 → 隐私与安全中允许辅助功能和输入监控。系统提示时，退出并重新打开豆包说。"))
-                Button(L("Enable global shortcut", "启用全局快捷键")) { model.enableShortcut?() }
+                if !model.shortcutAvailable {
+                    Text(L("Allow Accessibility and Input Monitoring in System Settings → Privacy & Security. Restart if prompted.", "在「系统设置 → 隐私与安全」中允许辅助功能和输入监控，按提示重启应用。"))
+                    Button(L("Enable global shortcut", "启用全局快捷键")) { model.enableShortcut?() }
+                }
                 HStack { Text(model.draft.shortcut.label); Button(L("Choose shortcut", "选择快捷键")) { model.chooseShortcut() } }.disabled(model.setupBusy)
                 Label(model.shortcutAvailable ? L("Shortcut ready", "快捷键已就绪") : L("Shortcut permission required", "请启用快捷键权限"), systemImage: model.shortcutAvailable ? "checkmark.circle.fill" : "circle")
                     .foregroundColor(model.shortcutAvailable ? .green : .secondary)
-                Text(L("Tap to start; hold to talk. Escape cancels without input; other keys finish and input text.", "短按开始，长按说话；Esc 取消且不上屏，其他按键结束并上屏。"))
+                shortcutHint
             }.formStyle(.grouped).padding(8)
         default:
             Form {
-                Text(L("Say a short sentence to confirm the recognition service and microphone work together.", "说一句简短的话，确认识别服务和麦克风可以一起工作。"))
                 HStack {
-                    Button(L("Voice test · 5 seconds", "语音测试 · 五秒")) { model.voiceTest?() }
+                    Button(L("Voice test · 5 seconds", "试说 · 5 秒")) { model.voiceTest?() }
                         .buttonStyle(.borderedProminent)
                         .tint(state.voiceChecked ? .secondary : .accentColor)
                         .disabled(model.setupBusy)
-                    Button(L("Stop / Cancel", "停止／取消")) { model.stopVoiceTest?(); model.stopTests() }
+                    if state.isRecording {
+                        Button(L("Cancel test", "取消测试")) { model.stopVoiceTest?(); model.stopTests() }
+                    }
                 }
-                Text(L("This test sends audio to your selected service and never pastes text.", "此步骤会把音频发送至所选识别服务，不会粘贴文字。"))
+                Text(L("Audio goes to your recognition service. Text stays here. No paste or Enter.", "音频发送至所选识别服务。文字仅在这里显示，不粘贴、不发送回车。"))
                 Text(state.previewText).textSelection(.enabled).lineLimit(6)
                 Label(state.voiceChecked ? L("Voice test passed", "语音试说通过") : L("Voice test pending", "请先完成语音试说"), systemImage: state.voiceChecked ? "checkmark.circle.fill" : "circle")
                     .foregroundColor(state.voiceChecked ? .green : .secondary)
@@ -233,25 +242,32 @@ struct SettingsView: View {
     }
     private var recognition: some View {
         Form {
+            if model.selectedTab != "setup" { microphonePicker }
             Picker(L("Recognition service", "识别服务"), selection: $model.draft.provider) {
                 ForEach(RecognitionProvider.allCases, id: \.self) { Text($0.name).tag($0) }
             }
             if model.draft.provider == .doubao {
                 doubaoAccountStatus
             } else {
-                SecureField(L("API key (blank keeps saved key)", "API Key（留空保留已存凭证）"), text: $model.recognitionKey)
+                SecureField("API Key", text: $model.recognitionKey,
+                            prompt: model.asrKeySaved ? Text(L("Saved · leave blank to keep", "已保存，留空不变")) : nil)
                 HStack {
                     Button(L("Test API key", "测试 API Key")) { model.testRecognition() }
-                    Button(L("Clear saved key", "清除已存 Key")) { model.clearKey(model.draft.provider.rawValue + "-api-key") }
+                    Button(L("Clear API key", "清除密钥")) { model.clearKey(model.draft.provider.rawValue + "-api-key") }
                 }.disabled(model.testing || state.recordingState != .idle)
                 Label(model.setupComplete(0) ? L("Recognition service ready", "识别服务已就绪") : L("Recognition check pending", "请先检查识别服务"),
                       systemImage: model.setupComplete(0) ? "checkmark.circle.fill" : "circle")
                     .foregroundColor(model.setupComplete(0) ? .green : .secondary)
-                Text(model.draft.provider == .volcengine ? L("One API Key; resource volc.seedasr.sauc.duration is built in. No App ID required.", "只需一个 API Key，已内置 volc.seedasr.sauc.duration，无需 App ID。") : L("Nova-3, US English, punctuation and smart formatting.", "Nova-3，美式英语，启用标点和智能格式化。"))
-                Text(L("Audio is sent to the selected service; usage is billed to your provider account.", "音频发送至所选服务，用量由服务商向你的账号计费。"))
+                Text(model.draft.provider == .volcengine
+                     ? L("Use the new Doubao Speech console key. No App ID needed.", "使用新版豆包语音控制台的 API Key，无需 App ID。")
+                     : L("Nova-3 uses US English.", "Nova-3 识别美式英语。"))
+                    .font(.callout).foregroundColor(.secondary)
+                Text(L("Your provider bills usage to your account.", "用量按服务商套餐计费。"))
+                    .font(.callout).foregroundColor(.secondary)
             }
-            Text(L("Credentials are saved in macOS Keychain.", "凭证保存在 macOS 钥匙串。"))
-            Text(L("Settings are saved automatically before voice tests.", "语音测试前会自动保存设置。"))
+            Text(L("Dictation and voice tests send audio to this service. Credentials stay in Keychain.",
+                   "听写和试说音频会发送至所选服务，凭据存入系统钥匙串。"))
+                .font(.callout).foregroundColor(.secondary)
         }.formStyle(.grouped).padding(8)
     }
     private var doubaoAccountStatus: some View {
@@ -259,46 +275,52 @@ struct SettingsView: View {
             Label(model.isDoubaoSignedIn ? L("Signed in to Doubao", "豆包已登录") : L("Not signed in to Doubao", "豆包未登录"),
                   systemImage: model.isDoubaoSignedIn ? "checkmark.circle.fill" : "person.crop.circle.badge.exclamationmark")
                 .foregroundColor(model.isDoubaoSignedIn ? .green : .secondary)
-            Text(model.isDoubaoSignedIn
-                 ? L("Your login session is saved securely. You can now test voice recognition.", "登录会话已安全保存，可以开始语音识别测试。")
-                 : L("Sign in through the Doubao window to connect your account.", "请通过豆包登录窗口连接账号。"))
             if !model.isDoubaoSignedIn {
                 Button(L("Sign in to Doubao", "登录豆包")) { model.signIn?() }
             }
         }
     }
     private var polishing: some View { PolishingSettingsView(model: model) }
+    private var shortcutHint: some View {
+        Text(L("Tap to start or stop. Hold to talk. Esc cancels. Other keys finish and insert text.",
+               "短按开始或停止，长按说话。Esc 取消，其他按键结束并输入文字。"))
+            .font(.callout).foregroundColor(.secondary)
+    }
     private var shortcuts: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 HStack { Text(L("Dictation: ", "听写：") + model.draft.shortcut.label); Button(L("Choose shortcut", "选择快捷键")) { model.chooseShortcut() } }
-                Text(L("Tap to start; hold to talk. Escape cancels and closes the overlay; other keys finish voice input. Double-tap sends Enter while idle.", "短按开始录音，长按说话。Esc 取消并关闭浮窗，其他按键结束上屏；空闲时双击发送回车。"))
+                shortcutHint
                 Toggle(L("Double-tap sends Enter when idle", "空闲时双击发送回车"), isOn: $model.draft.doubleEnter)
-                Stepper(L("Hold threshold: ", "长按阈值：") + "\(model.draft.holdMilliseconds) ms", value: $model.draft.holdMilliseconds, in: 200...1500, step: 50)
-                Stepper(L("Double-tap interval: ", "双击间隔：") + "\(model.draft.doubleMilliseconds) ms", value: $model.draft.doubleMilliseconds, in: 150...600, step: 50)
+                Text(L("Enter can send a message or run a terminal command.", "回车可能发送消息或执行终端命令。"))
+                    .font(.callout).foregroundColor(.secondary)
+                DisclosureGroup(L("Shortcut timing", "按键时长")) {
+                    Stepper(L("Hold threshold: ", "长按阈值：") + "\(model.draft.holdMilliseconds) ms", value: $model.draft.holdMilliseconds, in: 200...1500, step: 50)
+                    Stepper(L("Double-tap interval: ", "双击间隔：") + "\(model.draft.doubleMilliseconds) ms", value: $model.draft.doubleMilliseconds, in: 150...600, step: 50)
+                }
+                Divider()
+                Text(L("Input devices", "输入设备")).font(.headline)
+                inputDevices
             }.padding(16)
         }.disabled(model.capturing)
     }
     private var inputDevices: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                Toggle(L("Vibekey (AU05)", "Vibekey（AU05）"), isOn: $model.draft.vibekeyEnabled)
-                if model.draft.vibekeyEnabled {
-                    Text(L("Receiver buttons default to dictation, Enter and cancel. Customize mappings below.", "接收器按键默认控制听写、回车和取消，可在下方修改映射。"))
-                    hardwareRow(L("Record", "录音"), "vibekeyRecord", model.draft.vibekeyRecord?.label ?? L("Dictation", "听写"))
-                    hardwareRow(L("Enter", "回车"), "vibekeyEnter", model.draft.vibekeyEnter?.label ?? "↩")
-                    hardwareRow(L("Cancel", "取消"), "vibekeyCancel", model.draft.vibekeyCancel?.label ?? "Esc")
-                    hardwareRow(L("Dial clockwise", "旋钮顺时针"), "clockwise", model.draft.dialClockwise.label)
-                    hardwareRow(L("Dial counterclockwise", "旋钮逆时针"), "counterclockwise", model.draft.dialCounterclockwise.label)
-                    hardwareRow(L("Dial press", "按下旋钮"), "press", model.draft.dialPress.label)
-                    Button(L("Restore receiver defaults", "恢复接收器默认映射")) {
-                        model.draft.vibekeyRecord = nil; model.draft.vibekeyEnter = nil; model.draft.vibekeyCancel = nil
-                        model.draft.dialClockwise = Shortcut(keyCode: 125, modifiers: 0); model.draft.dialCounterclockwise = Shortcut(keyCode: 126, modifiers: 0); model.draft.dialPress = Shortcut(keyCode: 51, modifiers: 4)
-                    }
+        VStack(alignment: .leading, spacing: 16) {
+            Toggle(L("Vibekey (AU05)", "Vibekey（AU05）"), isOn: $model.draft.vibekeyEnabled)
+            if model.draft.vibekeyEnabled {
+                hardwareRow(L("Record", "录音"), "vibekeyRecord", model.draft.vibekeyRecord?.label ?? L("Dictation", "听写"))
+                hardwareRow(L("Enter", "回车"), "vibekeyEnter", model.draft.vibekeyEnter?.label ?? "↩")
+                hardwareRow(L("Cancel", "取消"), "vibekeyCancel", model.draft.vibekeyCancel?.label ?? "Esc")
+                hardwareRow(L("Dial clockwise", "旋钮顺时针"), "clockwise", model.draft.dialClockwise.label)
+                hardwareRow(L("Dial counterclockwise", "旋钮逆时针"), "counterclockwise", model.draft.dialCounterclockwise.label)
+                hardwareRow(L("Dial press", "按下旋钮"), "press", model.draft.dialPress.label)
+                Button(L("Restore receiver defaults", "恢复接收器默认映射")) {
+                    model.draft.vibekeyRecord = nil; model.draft.vibekeyEnter = nil; model.draft.vibekeyCancel = nil
+                    model.draft.dialClockwise = Shortcut(keyCode: 125, modifiers: 0); model.draft.dialCounterclockwise = Shortcut(keyCode: 126, modifiers: 0); model.draft.dialPress = Shortcut(keyCode: 51, modifiers: 4)
                 }
-                Divider()
-                RadioSettingsView(model: model)
-            }.padding(16)
+            }
+            Divider()
+            RadioSettingsView(model: model)
         }
     }
     private func hardwareRow(_ title: String, _ destination: String, _ value: String) -> some View {
@@ -319,38 +341,45 @@ struct SettingsView: View {
             Text(model.microphoneStatus).font(.caption).foregroundColor(.secondary)
         }
     }
+    private var inputHint: Text {
+        switch model.draft.inputMethod {
+        case "direct":
+            return Text(L("Requires an editable Accessibility field. Otherwise text stays in the app.", "需要支持辅助功能的输入框，否则文字保留在应用中。"))
+        case "clipboard":
+            return Text(L("Dictated text stays on the clipboard.", "粘贴后，文字保留在剪贴板。"))
+        default:
+            return Text(L("Uses direct input when supported, otherwise pastes from the clipboard.", "优先直接输入，不支持时使用剪贴板粘贴。"))
+        }
+    }
     private var general: some View {
         Form {
             Picker(L("Interface language", "界面语言"), selection: $language) {
                 ForEach(UILanguage.allCases, id: \.rawValue) { Text($0.name).tag($0.rawValue) }
             }.onChange(of: language) { _ in model.languageChanged?() }
-            Text(L("Language changes take effect immediately. Recognition and polishing languages are configured separately.", "语言切换立即生效。识别和润色语言由各自配置决定。"))
-            microphonePicker
             Picker(L("Input method", "输入方式"), selection: $model.draft.inputMethod) {
-                Text(L("Automatic (direct input when supported)", "自动选择（支持时直接输入）")).tag("auto")
-                Text(L("Clipboard (keeps dictated text)", "剪贴板（保留识别文字）")).tag("clipboard")
-                Text(L("Direct accessibility input", "辅助功能直接输入")).tag("direct")
+                Text(L("Automatic", "自动选择")).tag("auto")
+                Text(L("Clipboard paste", "剪贴板粘贴")).tag("clipboard")
+                Text(L("Direct input", "直接输入")).tag("direct")
             }
-            Text(L("Direct input needs an editable accessibility field. If unavailable, text stays in the app.", "直接输入需要可编辑的辅助功能输入框，不可用时文字保留在应用中。"))
+            inputHint.font(.callout).foregroundColor(.secondary)
             Toggle(L("Start at login", "登录时启动"), isOn: $model.draft.autostart)
+        }.formStyle(.grouped).padding(8)
+    }
+    private var appearance: some View {
+        Form {
             Toggle(L("Reduce motion", "减少动态效果"), isOn: $model.draft.reducedMotion)
-            Picker(L("Waveform style", "波纹样式"), selection: $model.draft.waveformStyle) {
-                ForEach([("bars", L("Bars", "条形")), ("waves", L("Waves", "波浪")), ("ripples", L("Ripples", "涟漪")), ("basketball", L("Basketball", "篮球"))], id: \.0) { Text($0.1).tag($0.0) }
+            Picker(L("Waveform", "波形样式"), selection: $model.draft.waveformStyle) {
+                ForEach([("bars", L("Classic bars", "经典声柱")), ("waves", L("Soft waves", "柔和声浪")), ("ripples", L("Concentric ripples", "同心涟漪")), ("basketball", L("Basketball rhythm", "篮球律动"))], id: \.0) { Text($0.1).tag($0.0) }
             }
-            Button(L("Preview appearance", "预览外观")) { showingAppearance = true }
+            Button(L("Preview", "预览")) { showingAppearance = true }
                 .popover(isPresented: $showingAppearance) {
                     AppearancePreview(style: model.draft.waveformStyle, reduced: model.draft.reducedMotion)
                 }
-            Button(L("Copy diagnostics", "复制诊断信息")) {
-                let settings = SettingsStore.shared.value
-                PasteHelper.copyOnly("Doubao Say macOS\nVersion: \(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "development")\nSystem: \(ProcessInfo.processInfo.operatingSystemVersionString)\nProvider: \(settings.provider.rawValue)\nShortcut: \(settings.shortcut.label)\nPolishing: \(settings.polishEnabled)\nInput: \(settings.inputMethod)\nDelivery: \(state.inputDiagnostic)\nMicrophone check: \(state.microphoneChecked)\nVoice check: \(state.voiceChecked)")
-                model.feedback = L("Diagnostics copied without credentials, device IDs or transcripts.", "已复制诊断信息，不含凭证、设备标识或转写。")
-            }
         }.formStyle(.grouped).padding(8)
     }
     private var result: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text(L("Edit before copying or retrying. Completed dictation is stored locally for 30 days; manage it in Input history.", "可编辑后复制或重试输入。已完成的听写会保存在本机 30 天，可在「输入历史」管理。"))
+            Text(L("Edit before copying or retrying. Manage saved entries in Dictation history.", "可编辑后复制或重试。已保存的内容见「听写历史」。"))
             PaddedTextEditor(text: $state.lastTranscript)
             HStack {
                 Button(L("Copy", "复制")) { PasteHelper.copyOnly(state.lastTranscript) }.disabled(state.lastTranscript.isEmpty)

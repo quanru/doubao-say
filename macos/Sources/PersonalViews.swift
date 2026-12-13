@@ -64,6 +64,10 @@ final class PersonalModel: ObservableObject {
     @Published var busy = false
     @Published var corrections: [ConfirmedCorrection] = []
     @Published var hotwords = ""
+    @Published var matchStats: [String: [Int]] = [:]
+    private var generation = UUID()
+    @Published var summary = ""
+    @Published var repeated: [RepeatedEdit] = []
     @Published var correctionTarget: InputHistory?
     var correctionSelection: NSRange?
     @Published var recognizedTerm = "" { didSet { if recognizedTerm != oldValue { correctionSelection = nil } } }
@@ -80,6 +84,10 @@ final class PersonalModel: ObservableObject {
             if saveTimer == nil { words = try store.words().joined(separator: "\n") }
             timings = try store.allTimings(limit: limit)
             enabled = try store.enabled(); history = try store.history(limit: limit); corrections = try store.corrections()
+            summary = InputLatency.summary(history.filter { ["sent", "attempted"].contains($0.status) }.compactMap { item in
+                timings[item.id].map { (item.polished, $0) }
+            })
+            repeated = RepeatedEdit.suggestions(history)
             refreshHotwords()
         } catch { feedback = L("Could not read local vocabulary or history.", "无法读取本地词汇或历史。") }
     }
@@ -123,19 +131,39 @@ final class PersonalModel: ObservableObject {
         catch { feedback = L("Could not remove correction memory.", "无法删除纠错记忆。") }
     }
     func clearHistory() {
-        client?.cancel(); client = nil; busy = false
+        cancelAI(); matchStats = [:]; repeated = []; summary = ""; timings = [:]
         do { try store.clearHistory(); history = []; candidates = []; selected = []; feedback = L("Local history cleared. Vocabulary and correction memory were retained.", "本地历史已清空，个人词汇和纠错记忆保留。") }
         catch { feedback = L("Could not clear local history.", "本地历史清空失败。") }
     }
-    func statistics() {
-        do { candidates = try store.candidates(); selected = []
-            feedback = candidates.isEmpty ? L("No repeated terms in polished results or confirmed corrections yet.", "润色结果和已确认的纠正中暂时没有重复词汇。") : L("Local frequency candidates. Select useful terms before adding.", "本地词频候选，请选择有用的词再添加。")
-        } catch { feedback = L("Could not calculate local frequencies.", "本地词频统计失败。") }
+    func statistics(organize: Bool = false) {
+        guard !busy else { return }
+        busy = true
+        feedback = L("Counting terms locally…", "正在本机统计词频…")
+        generation = UUID()
+        let token = generation
+        DispatchQueue.global(qos: .userInitiated).async { [weak self, store] in
+            let frequencies = try? store.candidates()
+            let stats = try? store.correctionStats()
+            DispatchQueue.main.async { [weak self] in
+                guard let self, self.generation == token else { return }
+                self.busy = false
+                guard let frequencies else {
+                    self.feedback = L("Could not calculate local frequencies.", "本地词频统计失败。")
+                    return
+                }
+                self.matchStats = stats ?? [:]
+                self.candidates = frequencies
+                self.selected = []
+                self.feedback = frequencies.isEmpty ? L("No repeated terms yet.", "暂无重复词汇。") : L("Select terms to add.", "请选择要添加的词。")
+                if organize && !frequencies.isEmpty { self.sendCandidates() }
+            }
+        }
     }
     func organize() {
         guard !busy, flush() else { return }
-        statistics()
-        guard !candidates.isEmpty else { return }
+        statistics(organize: true)
+    }
+    private func sendCandidates() {
         let key = PolishPolicy.credential(settings: SettingsStore.shared.value, apiKey: SecretStore.load("polish-api-key"))
         guard !key.isEmpty else { feedback = L("Configure your polishing service first.", "请先配置润色服务。"); return }
         let snapshot = candidates
@@ -157,7 +185,7 @@ final class PersonalModel: ObservableObject {
         }
         request.start(text: input, settings: settings, apiKey: key, timeout: 25, personalize: false)
     }
-    func cancelAI() { client?.cancel(); client = nil; busy = false }
+    func cancelAI() { generation = UUID(); client?.cancel(); client = nil; busy = false }
     func addSelected() {
         guard !selected.isEmpty else { return }
         words += (words.isEmpty ? "" : "\n") + candidates.filter { selected.contains($0.term) }.map(\.term).joined(separator: "\n")
@@ -172,7 +200,7 @@ struct PersonalVocabularyView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
-                Text(L("One term per line, saved automatically. Official Volcengine ASR sends a length-limited subset as hotwords, prioritizing confirmed spellings. Doubao Web and other engines use this list only during AI polishing. This does not train the recognition model.", "每行一个词，自动保存。官方火山引擎 ASR 会发送受长度限制的热词，已确认的词优先；豆包 Web 和其他引擎仅在 AI 润色时参考。不会训练识别模型。"))
+                Text(L("One term per line. Volcengine receives a short hotword list, confirmed spellings first. Other services use terms only for polishing.", "每行一词。火山引擎会接收部分热词，优先使用已确认的词。其他服务仅在润色时参考。"))
                 PaddedTextEditor(text: $model.words).font(.system(size: 13)).frame(height: 160)
                 Text(L("Official ASR hotword preview: ", "官方 ASR 热词预览：") + (model.hotwords.isEmpty ? L("None", "暂无") : model.hotwords)).font(.caption).foregroundColor(.secondary)
                 HStack {
@@ -180,7 +208,7 @@ struct PersonalVocabularyView: View {
                     Button(L("AI organize frequencies", "AI 整理高频词")) { model.organize() }.disabled(model.busy)
                     if model.busy { ProgressView().controlSize(.small); Button(L("Cancel", "取消")) { model.cancelAI() } }
                 }
-                Text(L("Counts come from the last 30 days of sent, polished results and corrections you confirmed. AI receives only candidate terms and counts through your configured polishing service. Suggestions require your selection.", "词频来自最近 30 天已发送的润色结果和你确认过的纠正。AI 仅通过你配置的润色服务接收候选词和次数，需要你选择后才添加。"))
+                Text(L("Counts cover 30 days of sent, polished text and confirmed corrections. Only terms and counts go to the polishing service when you use AI.", "统计近 30 天已发送的润色结果和已确认的纠正。AI 整理仅向润色服务发送候选词和次数。"))
                     .font(.caption).foregroundColor(.secondary)
                 ForEach(model.candidates) { candidate in
                     Toggle("\(candidate.term) · \(candidate.count)", isOn: Binding(get: { model.selected.contains(candidate.term) }, set: { if $0 { model.selected.insert(candidate.term) } else { model.selected.remove(candidate.term) } }))
@@ -188,11 +216,14 @@ struct PersonalVocabularyView: View {
                 Button(L("Add selected terms", "添加所选词汇")) { model.addSelected() }.disabled(model.selected.isEmpty || model.busy)
                 Divider()
                 Text(L("Confirmed correction memory", "已确认的纠错记忆")).font(.headline)
-                Text(L("Only corrections you confirm in Input history are remembered. Context is kept to avoid replacing legitimate words elsewhere.", "只记住你在输入历史中确认过的纠正，保留语境，避免误改其他地方的正确词。"))
+                Text(L("Only confirmed corrections and their context are remembered.", "只记住你在历史中确认的纠正及其语境。"))
                 if model.corrections.isEmpty { Text(L("No confirmed corrections yet.", "暂无已确认的纠错记忆。")).foregroundColor(.secondary) }
                 ForEach(model.corrections) { item in
                     VStack(alignment: .leading, spacing: 4) {
                         HStack { Text(item.recognized + " → " + item.corrected); Spacer(); Button(L("Forget", "忘记")) { model.forget(item) } }
+                        if let counts = model.matchStats[item.id], counts.count == 2 {
+                            Text(L("Since confirmation, target present / matching inputs", "确认后，润色含目标词／原文匹配次数") + " · \(counts[0])/\(counts[1])").font(.caption)
+                        }
                         Text(item.context).font(.caption).foregroundColor(.secondary).textSelection(.enabled)
                     }
                 }
@@ -211,8 +242,8 @@ struct InputHistoryView: View {
     init(state: AppState, model: PersonalModel) { self.state = state; _model = StateObject(wrappedValue: model) }
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Toggle(L("Record this app's dictation history for 30 days", "记录本应用最近 30 天的听写历史"), isOn: $model.enabled)
-            Text(L("Stored only on this computer; older entries are deleted automatically. Failed input is marked separately. No audio or other applications' typing is recorded.", "仅存本机，超过 30 天自动删除；输入失败单独标记。不保存音频，不记录其他应用中的键盘输入。"))
+            Toggle(L("Keep dictation history for 30 days", "保留 30 天听写历史"), isOn: $model.enabled)
+            Text(L("Stored locally and deleted on expiry. No audio or typing in other apps is recorded.", "仅存本机，到期自动删除。不记录音频或其他应用的键盘输入。"))
                 .font(.caption).foregroundColor(.secondary)
             HStack {
                 Button(L("Refresh", "刷新")) { model.refresh() }
@@ -220,6 +251,15 @@ struct InputHistoryView: View {
             }
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 12) {
+                    Text(model.summary).font(.caption)
+                    ForEach(model.repeated) { edit in
+                        Button(L("Review repeated edit", "检查重复纠正") + " · \(edit.source) → \(edit.target) ×\(edit.count)") {
+                            model.beginCorrection(edit.item)
+                            model.correctionSelection = nil
+                            model.recognizedTerm = edit.source
+                            model.correctedTerm = edit.target
+                        }
+                    }
                     ForEach(model.history) { item in
                         VStack(alignment: .leading, spacing: 6) {
                             HStack {
@@ -239,6 +279,12 @@ struct InputHistoryView: View {
                             }
                             if item.original != item.output { DisclosureGroup(L("Recognition original", "识别原文")) { Text(item.original).textSelection(.enabled) } }
                             HStack {
+                                if item.original != item.output {
+                                    Button(L("Restore original to Recent text", "撤销润色并放入最近文字")) {
+                                        state.lastTranscript = item.original
+                                        model.feedback = L("Original restored in Recent text. Other apps are unchanged.", "原文已恢复到最近文字，其他应用中的文字保持不变。")
+                                    }
+                                }
                                 Button(L("Use in Recent text", "放入最近文字")) { state.lastTranscript = item.confirmed.isEmpty ? item.output : item.confirmed }
                                 Button(L("Correct & remember…", "纠正并记住…")) { model.beginCorrection(item) }
                             }

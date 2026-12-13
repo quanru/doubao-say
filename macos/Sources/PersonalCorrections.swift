@@ -51,3 +51,34 @@ enum PersonalCorrections {
         return String(data: try JSONSerialization.data(withJSONObject: ["hotwords": selected.map { ["word": $0] }]), encoding: .utf8)
     }
 }
+
+struct RepeatedEdit: Identifiable {
+    let source: String
+    let target: String
+    let item: InputHistory
+    var count: Int
+    var id: String { source + "\n" + target }
+
+    static func suggestions(_ rows: [InputHistory]) -> [RepeatedEdit] {
+        var edits: [String: RepeatedEdit] = [:]
+        let marks = CharacterSet(charactersIn: " 。！？.!?")
+        for row in rows where row.polished && row.confirmed.isEmpty && ["sent", "attempted"].contains(row.status) {
+            var a = row.original.trimmingCharacters(in: marks)[...]
+            var b = row.output.trimmingCharacters(in: marks)[...]
+            guard a != b else { continue }
+            if max(a.count, b.count) > 6 {
+                while !a.isEmpty && a.first == b.first { a.removeFirst(); b.removeFirst() }
+                while !a.isEmpty && a.last == b.last { a.removeLast(); b.removeLast() }
+            }
+            guard [a,b].allSatisfy({ value in
+                (1...24).contains(value.count) && value.contains(where: \.isLetter) &&
+                value.allSatisfy { $0.isLetter || $0.isNumber || $0 == "_" || $0 == "-" }
+            }) else { continue }
+            let edit = RepeatedEdit(source: String(a), target: String(b), item: row, count: 0)
+            edits[edit.id, default: edit].count += 1
+        }
+        return Array(edits.values.filter { $0.count >= 2 }.sorted {
+            $0.count == $1.count ? $0.id < $1.id : $0.count > $1.count
+        }.prefix(10))
+    }
+}

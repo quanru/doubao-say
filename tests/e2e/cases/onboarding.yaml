@@ -1,8 +1,8 @@
 cases:
   - name: Complete Doubao Say onboarding on a real desktop
     steps:
-      - aiAssert: The visible Doubao Say window is on Sign in and says the user is not signed in.
-      - aiTap: The large blue full-width Open Doubao sign-in button near the bottom of the central Sign in panel, around 50% width and 73% screen height
+      - aiAssert: The visible Doubao Say window is on Sign in, says Not signed in and shows step 1 / 4 without a back or Next button.
+      - aiTap: The large blue full-width Open Doubao sign-in button near the bottom of the central Sign in panel
       - aiWaitFor:
           prompt: The modal titled CI-ONLY SYNTHETIC DOUBAO SIGN-IN is visible and says it makes no network request and uses no real credentials.
           options: { timeoutMs: 30000, checkIntervalMs: 1000 }
@@ -10,32 +10,19 @@ cases:
       - aiWaitFor:
           prompt: The synthetic sign-in window is closed and Doubao Say is on the Microphone step.
           options: { timeoutMs: 30000, checkIntervalMs: 1000 }
-      - aiAssert: The Microphone step shows Check microphone · 3 seconds and the right-arrow Next button in the fixed top navigation.
+      - aiAssert: The Microphone step shows Check microphone · 3 seconds and step 2 / 4, a round back button and a Next button with a right chevron.
       - aiTap: Check microphone · 3 seconds button on the Microphone step
       - aiWaitFor:
-          prompt: The visible feedback says Microphone is working and instructs the user to continue to the trigger key step.
+          prompt: The visible feedback says Microphone is working and instructs the user to continue to the Shortcut step.
           options: { timeoutMs: 30000, checkIntervalMs: 1000 }
       - aiAssert: The visible microphone result says Microphone is working.
-      - aiTap: Right-arrow Next button in the fixed top navigation
-      - aiAct: Scroll within the Trigger key panel to How polishing works and model tips, then expand it and reveal the model recommendations.
-      - aiWaitFor:
-          prompt: The Trigger key page visibly recommends a small, fast Voice polishing model with thinking off, names DeepSeek Flash and Gemini 2.5 Flash-Lite, and warns that large reasoning models may exceed five seconds and fall back to the original text.
-          options: { timeoutMs: 30000, checkIntervalMs: 1000 }
-      - aiAct: Collapse How polishing works and model tips, then scroll within the Trigger key panel until the entire Test endpoint button is visible above Vocabulary & history.
-      - aiWaitFor:
-          prompt: The entire Test endpoint button in Voice polishing is visible inside the scrolling panel, above the fixed Vocabulary & history button. The small model recommendation text is not the target.
-          options: { timeoutMs: 30000, checkIntervalMs: 1000 }
-      - aiTap: Test endpoint button in the Voice polishing section
-      - aiAct: Scroll within the Trigger key panel only if necessary to reveal the endpoint result immediately below the test button.
-      - aiWaitFor:
-          prompt: The Voice polishing result says Endpoint works and includes Synthetic endpoint response.
-          options: { timeoutMs: 30000, checkIntervalMs: 1000 }
-      - aiAssert: The visible endpoint result says Endpoint works and includes Synthetic endpoint response.
-      - aiTap: Right-arrow Next button in the fixed top navigation
+      - aiTap: Next button with a right chevron in the top navigation
+      - aiAssert: Shortcut shows the active trigger, the shortcut dropdown, and three of the four progress segments filled. There are no polishing controls on this step.
+      - aiTap: Next button with a right chevron in the top navigation
       - aiWaitFor:
           prompt: The Voice test page is visible and Start voice test is available.
           options: { timeoutMs: 30000, checkIntervalMs: 1000 }
-      - aiAssert: The Voice test heading and introductory text are clearly visible, and Start voice test is available.
+      - aiAssert: The Voice test heading and introductory text are clearly visible, and Start voice test is available. The top navigation shows 4 / 4 and a back button without a Next button.
       - aiTap: Start voice test button
       - aiWaitFor:
           prompt: Synthetic voice test transcript is visible, and both Finish & check result and Cancel test are available.

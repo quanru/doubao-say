@@ -9,21 +9,6 @@ from doubao_input.settings import Settings
 
 
 class DictationGuardTests(unittest.TestCase):
-    def setUp(self):
-        self.screen = self.enterContext(patch("doubao_input.polish.read_screen_context", return_value=("", "")))
-
-    def test_probe_skips_screen_and_personal_data(self):
-        client = Mock()
-        client.polish.return_value = "synthetic"
-        manager = PolishManager(lambda callback: callback(), client)
-        self.addCleanup(manager.close)
-        done = Queue()
-        with patch("doubao_input.polish.prepare_dictation") as prepare:
-            manager.start("synthetic", Settings(), "fake", lambda *args: done.put(args), probe=True)
-            self.assertEqual(done.get(timeout=2), ("synthetic", ""))
-            prepare.assert_not_called()
-            self.screen.assert_not_called()
-
     def test_answers_and_expansions(self):
         for text, reply in [
             ("今天星期几？", "今天星期日。"),

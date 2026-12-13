@@ -2,22 +2,19 @@
 from __future__ import annotations
 
 import logging
-import signal
 import shutil
 from threading import Thread
-from dataclasses import replace
 
 import gi
 
 gi.require_version("Gtk", "4.0")
-from gi.repository import Gio, GLib, Gtk  # type: ignore
+from gi.repository import GLib  # type: ignore
 
-from doubao_input.doubao.app_state import AppState, LoginStatus, RecordingState
+from doubao_input.doubao.app_state import LoginStatus
 from doubao_input.doubao.audio_capture import AudioCapture, StandbyMicrophone
 from doubao_input.inject.delivery import Delivery
-from doubao_input.inject.target import focused_target
-from doubao_input.result import RecentResult
-from doubao_input.doubao.params_store import ParamsStore
+from doubao_input.inject.target import focused_target, active_application
+from doubao_input.app_policy import policy_for
 from doubao_input.doubao.transcription import TranscriptionManager
 from doubao_input.inject.injector import Injector
 from doubao_input.trigger.reader import TriggerReader
@@ -25,27 +22,19 @@ from doubao_input.trigger.controller import TriggerController
 from doubao_input.setup_session import SetupSession
 from doubao_input.inject.worker import InputWorker
 from doubao_input.preferences import apply_preferences
-from doubao_input.settings import (Settings, config_dir, canonical_shortcut,
-                                   key_codes_match, trigger_shortcut_display)
-from doubao_input.i18n import set_language, tr
+from doubao_input.settings import (config_dir, canonical_shortcut,
+                                   key_codes_match)
+from doubao_input.i18n import tr
 from doubao_input.ui.control_window import ControlWindow
 from doubao_input.ui.setup_actions import SetupActions
 from doubao_input.ui.overlay import Overlay
-from doubao_input.polish import ApiKeyStore, PolishManager
+from doubao_input.polish import PolishManager
 from doubao_input.updates import UpdateChecker
 from doubao_input.update_install import prepare as prepare_update, launch as launch_update, consume_result as consume_update_result
-from doubao_input.polish_preview import PolishPreview
 from doubao_input.trigger.escape_guard import EscapeGuard
-from doubao_input.diagnostics import DiagnosticTrace, report as diagnostic_report
 from doubao_input.recognition_providers import recognition_provider
 
 logger = logging.getLogger(__name__)
-
-
-
-def _application_class():
-    from doubao_input.app import DoubaoInputApp
-    return DoubaoInputApp
 
 
 class RuntimeMixin:
@@ -86,6 +75,12 @@ class RuntimeMixin:
             self._update_timer = None
 
 
+    def _allow_followup(self, target):
+        if not self.settings.app_rules_enabled:
+            return True
+        identity = active_application(target)
+        return bool(identity and policy_for(self.settings, identity[0]).style != "terminal")
+
     def _build(self) -> None:
         self._overlay = Overlay(self.app_state)
         self._injector = Injector()
@@ -95,7 +90,7 @@ class RuntimeMixin:
             lambda target, cancelled: self._injector.send_enter(expected_target=target, cancelled=cancelled,
                 require_input=self.settings.input_method == "auto"),
             self._delivery_changed, InputWorker(GLib.idle_add), on_input=self._copy_after_input,
-            auto_enabled=lambda: self.settings.input_method == "auto", paste_or_copy=self._injector.paste_or_copy)
+            allow_followup=self._allow_followup, auto_enabled=lambda: self.settings.input_method == "auto", paste_or_copy=self._injector.paste_or_copy)
         self._polisher = PolishManager(GLib.idle_add)
 
         # ---- TranscriptionManager (state machine) ----
@@ -141,10 +136,6 @@ class RuntimeMixin:
                 apply_key=self._apply_trigger_key,
                 capture_key=self._begin_key_capture,
                 cancel_key_capture=self._end_key_capture,
-                polish_settings=lambda: self.settings,
-                polish_has_key=self._polish_has_key,
-                save_polish=self._save_polish,
-                test_polish=self._test_polish,
                 apply_microphone=self._apply_microphone,
                 apply_asr_provider=self._apply_asr_provider,
                 asr_has_key=self._api_key_has_saved,
@@ -152,7 +143,7 @@ class RuntimeMixin:
                 test_asr=self._test_asr_key,
                 check_updates=lambda: self._update_checker.check(force=True),
                 install_update=self._install_update,
-                open_personal=self._show_personal,
+                open_personal=lambda: self._show_settings("history"),
             ),
         )
         self._update_checker = UpdateChecker(GLib.idle_add, self._update_available, status=self._update_status)
@@ -235,7 +226,7 @@ class RuntimeMixin:
         if self._busy():
             self._control.set_feedback(tr("Finish dictation or testing before updating.", "请先结束听写或测试，再安装更新。"))
             return
-        if not self._control.flush_edits() or (self._settings_window and not self._settings_window.flush_edits()) or (self._personal_window and not self._personal_window.flush()):
+        if not self._control.flush_edits() or (self._settings_window and not self._settings_window.flush_edits()):
             self._control.set_feedback(tr("Correct unsaved settings before updating.", "请先修正未保存的设置，再更新。"))
             return
         self._update_installing = True
@@ -247,7 +238,7 @@ class RuntimeMixin:
                     shutil.rmtree(scratch)
                 self._control.set_update_status(tr("Update was not installed: ", "更新未安装：") + (error or tr("finish dictation first", "请先结束听写")))
                 return False
-            if not self._control.flush_edits() or (self._settings_window and not self._settings_window.flush_edits()) or (self._personal_window and not self._personal_window.flush()):
+            if not self._control.flush_edits() or (self._settings_window and not self._settings_window.flush_edits()):
                 shutil.rmtree(scratch)
                 self._control.set_update_status(tr("Correct unsaved settings before updating.", "请先修正未保存的设置，再更新。"))
                 return False
@@ -291,18 +282,17 @@ class RuntimeMixin:
         if not store:
             return
         try:
-            self._history_id = store.record(original, output, polished)
+            status = "prepared" if getattr(self, "_radio_display_only", False) else "pending"
+            self._history_id = store.record(original, output, polished, status)
         except Exception:
             self._history_id = None
             self._control.set_feedback(tr("Could not save local input history. Input is still available.", "本地输入历史保存失败，文字仍可输入。"))
 
 
-    def _show_personal(self, *, recent=False):
+    def _new_personal(self):
         from doubao_input.ui.personal_window import PersonalWindow
-        if self._personal_window is None:
-            self._personal_window = PersonalWindow(self._personal_store, lambda: self.settings, self._polish_key, self.recent, self._retry_recent)
-        self._personal_window.show(recent=recent)
-
+        return PersonalWindow(self._personal_store, lambda: self.settings,
+                              self._polish_key, self.recent, self._retry_recent)
 
     def _check_updates(self):
         try:
@@ -378,8 +368,12 @@ class RuntimeMixin:
 
     def _trace_input(self, stage):
         self._diagnostics.add(stage)
-        if stage == "gesture_confirmed":
-            self._input_latency.reset()
+        if stage == "capture_requested":
+            self._input_latency.begin()
+        elif stage in ("first_audio", "first_result"):
+            self._input_latency.since_start(stage)
+        elif stage == "gesture_confirmed":
+            self._polisher.context.begin(self._target, self.settings)
         elif stage == "stop_requested":
             self._input_latency.stop()
 

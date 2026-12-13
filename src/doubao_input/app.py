@@ -13,9 +13,6 @@ from __future__ import annotations
 
 import logging
 import signal
-import shutil
-from threading import Thread
-from dataclasses import replace
 
 import gi
 
@@ -23,29 +20,15 @@ gi.require_version("Gtk", "4.0")
 from gi.repository import Gio, GLib, Gtk  # type: ignore
 
 from doubao_input.doubao.app_state import AppState, LoginStatus, RecordingState
-from doubao_input.doubao.audio_capture import AudioCapture
-from doubao_input.inject.delivery import Delivery
-from doubao_input.inject.target import focused_target
 from doubao_input.result import RecentResult
 from doubao_input.doubao.params_store import ParamsStore
 from doubao_input.doubao.transcription import TranscriptionManager
 from doubao_input.inject.injector import Injector
-from doubao_input.trigger.reader import TriggerReader
-from doubao_input.trigger.controller import TriggerController
-from doubao_input.setup_session import SetupSession
-from doubao_input.inject.worker import InputWorker
-from doubao_input.preferences import apply_preferences
-from doubao_input.settings import (Settings, canonical_shortcut,
-                                   key_codes_match, trigger_shortcut_display)
+from doubao_input.settings import (Settings, trigger_shortcut_display)
 from doubao_input.i18n import set_language, tr
 from doubao_input.ui.control_window import ControlWindow
-from doubao_input.ui.setup_actions import SetupActions
 from doubao_input.ui.overlay import Overlay
-from doubao_input.polish import ApiKeyStore, PolishManager
-from doubao_input.updates import UpdateChecker
-from doubao_input.update_install import prepare as prepare_update, launch as launch_update, consume_result as consume_update_result
-from doubao_input.polish_preview import PolishPreview
-from doubao_input.trigger.escape_guard import EscapeGuard
+from doubao_input.polish_preview import PolishCoordinator
 from doubao_input.diagnostics import DiagnosticTrace, report as diagnostic_report
 from doubao_input.recognition_providers import recognition_provider
 
@@ -73,7 +56,7 @@ class DoubaoInputApp(VoiceMixin, RuntimeMixin, RadioMixin, Gtk.Application):
         open_control.connect("activate", lambda *_: self._control.show() if self._control else None)
         self.add_action(open_control)
         open_recent = Gio.SimpleAction.new("open-recent", None)
-        open_recent.connect("activate", lambda *_: self._show_personal(recent=True))
+        open_recent.connect("activate", lambda *_: self._show_settings("result"))
         self.add_action(open_recent)
         self._clipboard_notice_timer = None
         for name in ("background", "trigger-debug"):
@@ -102,7 +85,6 @@ class DoubaoInputApp(VoiceMixin, RuntimeMixin, RadioMixin, Gtk.Application):
         from doubao_input.personal import PersonalStore
         self._personal_store = PersonalStore()
         self._history_id = None
-        self._personal_window = None
         self._target = None
         self._recovery_timer = None
         self._delivery = None
@@ -110,9 +92,7 @@ class DoubaoInputApp(VoiceMixin, RuntimeMixin, RadioMixin, Gtk.Application):
         self._update_checker = None
         self._update_installing = False
         self._update_timer = None
-        self._polish_context = None
-        self._polish_mode = None
-        self._preview_polish = PolishPreview(GLib.timeout_add, GLib.source_remove)
+        self._polishing = PolishCoordinator(GLib.timeout_add, GLib.source_remove)
         self._rms_speaking = False
         self._asr_probe = None
         self._diagnostics = DiagnosticTrace()
@@ -171,15 +151,6 @@ class DoubaoInputApp(VoiceMixin, RuntimeMixin, RadioMixin, Gtk.Application):
         # The tray indicates idle readiness; overlays are reserved for capture.
 
 
-    # ---- build ----
-
-
-    # ---- Voice commands (GTK main thread) ----
-
-
-    # ---- Paste ----
-
-
     def _summary(self):
         key = trigger_shortcut_display(self.settings.doubao_key, self.settings.doubao_modifiers)
         setup = getattr(self, "_setup_session", None)
@@ -187,6 +158,7 @@ class DoubaoInputApp(VoiceMixin, RuntimeMixin, RadioMixin, Gtk.Application):
                 "key_modifiers": self.settings.doubao_modifiers,
                 "microphone": self.settings.microphone or tr("System default", "系统默认"),
                 "microphone_id": self.settings.microphone,
+                "microphone_active": bool(setup and setup.microphone_active),
                 "microphone_ok": bool(setup and setup.microphone_ok),
                 "asr_provider": self.settings.asr_provider,
                 "asr_provider_name": recognition_provider(
@@ -262,6 +234,8 @@ class DoubaoInputApp(VoiceMixin, RuntimeMixin, RadioMixin, Gtk.Application):
         if self._tray:
             self._tray.menu.refresh()
         if current:
+            if current.personal:
+                current.personal.release()
             current.window.destroy()
             self._settings_window = None
         self._control.destroy()
@@ -269,11 +243,17 @@ class DoubaoInputApp(VoiceMixin, RuntimeMixin, RadioMixin, Gtk.Application):
         if current:
             self._show_settings()
 
-    def _show_settings(self):
+    @property
+    def _personal_window(self):
+        return self._settings_window.personal if self._settings_window else None
+
+    def _show_settings(self, page=None):
         from doubao_input.ui.settings_window import SettingsWindow
         current = getattr(self, "_settings_window", None)
         if current is not None and current.window.get_visible():
             current.show()
+            if page:
+                current.open_page(page)
             return
         self._settings_window = SettingsWindow(self._control.window, self.settings, self.apply_settings,
             toggle_radio=self._toggle_radio,
@@ -283,10 +263,19 @@ class DoubaoInputApp(VoiceMixin, RuntimeMixin, RadioMixin, Gtk.Application):
             preview=self._preview_overlay, apply_key=self._apply_trigger_key,
             asr_has_key=self._api_key_has_saved, save_asr=self._save_asr_key,
             clear_asr=self._clear_asr_key, test_asr=self._test_asr_key,
+            polish_has_key=self._polish_has_key, save_polish=self._save_polish,
+            test_polish=self._test_polish, personal_factory=self._new_personal,
             diagnostic_report=lambda: diagnostic_report(
                 self.settings, recording=self.app_state.is_recording,
                 trace=self._diagnostics))
+        self._settings_window.window.connect("unrealize", self._settings_closed)
         self._settings_window.show()
+        if page:
+            self._settings_window.open_page(page)
+
+    def _settings_closed(self, window):
+        if self._settings_window and self._settings_window.window == window:
+            self._settings_window = None
 
     def _preview_overlay(self):
         if self._busy():
@@ -312,6 +301,9 @@ class DoubaoInputApp(VoiceMixin, RuntimeMixin, RadioMixin, Gtk.Application):
     def _finish_preview_state(self, _state, value):
         self._sync_escape()
         if value == "idle":
+            if self._polisher and not self._polishing.finalizing:
+                self._polisher.context.clear()
+                self._reset_prepolish()
             if self._setup_session:
                 self._setup_session.recording_idle()
             if not self._paste_pending:
@@ -346,13 +338,13 @@ class DoubaoInputApp(VoiceMixin, RuntimeMixin, RadioMixin, Gtk.Application):
             self._control.set_feedback(tr(
                 "Add or test your speech API key in Settings.",
                 "请在设置中填写或测试语音 API Key。"))
-            self._show_settings()
+            self._show_settings("recognition")
         else:
             self._show_login()
 
     def _show_recognition_issue(self, title: str, detail: str) -> None:
         self._control.set_feedback(title + tr(": ", "：") + detail)
-        self._overlay.show_error(title, detail, self._show_settings)
+        self._overlay.show_error(title, detail, lambda: self._show_settings("recognition"))
 
     def _prompt_recognition_setup(self) -> None:
         provider = recognition_provider(self.settings.asr_provider)

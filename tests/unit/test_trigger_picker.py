@@ -92,6 +92,7 @@ class TriggerPickerTest(TestCase):
     def test_closing_settings_cancels_picker(self):
         picker, dial = Mock(), Mock()
         view = SimpleNamespace(trigger_picker=picker, vibekey_pickers=(dial,),
+                               flush_edits=Mock(return_value=True), personal=None,
                                _save_current=Mock(return_value=True))
         self.assertFalse(SettingsWindow._close(view))
         picker.cancel.assert_called_once_with()

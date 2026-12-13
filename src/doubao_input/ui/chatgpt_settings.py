@@ -8,6 +8,7 @@ from gi.repository import GLib, Gtk
 from doubao_input.chatgpt import chatgpt_client
 from doubao_input.chatgpt_auth import USAGE_URL
 from doubao_input.i18n import tr
+from doubao_input.ui.style import preference_line, setting_hint
 
 
 class ChatGPTSettings(Gtk.Box):
@@ -22,43 +23,45 @@ class ChatGPTSettings(Gtk.Box):
         self._owns_sign_in = False
         self._executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="chatgpt-settings")
         weakref.finalize(self, self._executor.shutdown, wait=False, cancel_futures=True)
-        self.append(Gtk.Label(xalign=0, wrap=True, label=tr(
-            "Connect ChatGPT to polish speech with your existing plan. Recognition still uses your selected speech service. Requests count toward your ChatGPT usage; the five-second original-text fallback still applies.",
-            "连接 ChatGPT，使用已有套餐润色文字。语音识别仍由已选语音服务提供；请求计入 ChatGPT 用量，超过五秒仍回退原文。")))
+        self.append(setting_hint(tr(
+            "Polishing and vocabulary suggestions count toward ChatGPT usage. Speech recognition is unchanged.",
+            "润色和词频整理计入 ChatGPT 用量，语音识别服务不变。")))
         self.status = Gtk.Label(xalign=0, wrap=True)
         self.append(self.status)
         self.accounts = Gtk.ComboBoxText()
-        self.append(Gtk.Label(xalign=0, label=tr("ChatGPT account", "ChatGPT 账号")))
         self.accounts.connect("changed", self._selected)
-        self.append(self.accounts)
+        self.account_row = preference_line(tr("Account", "账号"), self.accounts)
         self.models = Gtk.ComboBoxText()
-        self.append(Gtk.Label(xalign=0, label=tr("ChatGPT model", "ChatGPT 模型")))
         self.models.connect("changed", self._model_changed)
-        self.append(self.models)
+        self.model_row = preference_line(tr("Model", "模型"), self.models)
+        for row in (self.account_row, self.model_row):
+            row.set_visible(False)
+            self.append(row)
         self.model = model
-        actions = Gtk.Box(spacing=8)
         self.connect_button = Gtk.Button(label="Continue with ChatGPT")
         self.connect_button.connect("clicked", lambda *_: self._connect())
-        actions.append(self.connect_button)
-        cancel = Gtk.Button(label=tr("Cancel sign-in", "取消登录"))
-        cancel.connect("clicked", lambda *_: self.client.cancel_sign_in())
-        actions.append(cancel)
-        self.append(actions)
-        actions = Gtk.Box(spacing=8)
+        self.append(self.connect_button)
+        self.cancel_button = Gtk.Button(label=tr("Cancel sign-in", "取消登录"), visible=False)
+        self.cancel_button.connect("clicked", lambda *_: self.client.cancel_sign_in())
+        self.append(self.cancel_button)
+
+        self.actions = Gtk.Box(spacing=8, visible=False)
         add = Gtk.Button(label=tr("Add account", "添加账号"))
         add.connect("clicked", lambda *_: self._connect(new_account=True))
-        actions.append(add)
-        disconnect = Gtk.Button(label=tr("Disconnect", "退出连接"))
+        self.actions.append(add)
+        disconnect = Gtk.Button(label=tr("Disconnect", "断开连接"))
         disconnect.connect("clicked", lambda *_: self._run(self._disconnect))
-        actions.append(disconnect)
+        self.actions.append(disconnect)
         usage = Gtk.Button(label=tr("Manage usage", "管理用量"))
         usage.connect("clicked", lambda *_: webbrowser.open(USAGE_URL))
-        actions.append(usage)
-        self.append(actions)
-        refresh = Gtk.Button(label=tr("Refresh models", "刷新模型"))
-        refresh.connect("clicked", lambda *_: self._run(lambda: None))
-        self.append(refresh)
-        self.retry_usage_button = Gtk.Button(label=tr("Retry plan usage", "重试套餐用量"))
+        self.actions.append(usage)
+        for button in (add, disconnect, usage):
+            button.get_child().set_wrap(True)
+        self.append(self.actions)
+        self.refresh = Gtk.Button(label=tr("Refresh models", "刷新模型"), visible=False)
+        self.refresh.connect("clicked", lambda *_: self._run(lambda: None))
+        self.append(self.refresh)
+        self.retry_usage_button = Gtk.Button(label=tr("Retry plan usage", "重试套餐用量"), visible=False)
         self.retry_usage_button.connect("clicked", lambda *_: self._run(self.client.resume_usage))
         self.append(self.retry_usage_button)
         self.connect("unmap", self._close)
@@ -69,6 +72,7 @@ class ChatGPTSettings(Gtk.Box):
         if self._busy or self._closed:
             return
         self._owns_sign_in = True
+        self.cancel_button.set_visible(True)
         self._run(lambda: self.client.sign_in(new_account=new_account))
 
     def _disconnect(self):
@@ -101,6 +105,7 @@ class ChatGPTSettings(Gtk.Box):
             return False
         self._busy = False
         self._owns_sign_in = False
+        self.cancel_button.set_visible(False)
         self.connect_button.set_sensitive(True)
         self._updating = True
         try:
@@ -123,11 +128,17 @@ class ChatGPTSettings(Gtk.Box):
             self._updating = False
         self._model_changed()
         limited = bool(state and state.get("usage_limited"))
+        has_account = bool(state and state["accounts"])
+        self.account_row.set_visible(has_account)
+        self.model_row.set_visible(bool(models))
+        self.actions.set_visible(has_account or bool(message) or limited)
+        self.refresh.set_visible(has_account or bool(message))
+        self.retry_usage_button.set_visible(limited)
+        self.connect_button.set_visible(not models or bool(message))
         self.status.set_text(message or (tr(
-            "ChatGPT plan usage limit reached. Open Manage usage; retry plan usage when available.",
-            "ChatGPT 套餐共享用量已达上限，请查看“管理用量”，可用后重试套餐用量。") if limited else tr(
-            "ChatGPT plan connected" if models else "ChatGPT is not connected for plan usage",
-            "ChatGPT 套餐已连接" if models else "尚未连接 ChatGPT 套餐")))
+            "Plan limit reached. Check Manage usage.", "套餐用量已达上限，请查看「管理用量」。") if limited else tr(
+            "Connected" if models else "Connect ChatGPT to choose a model.",
+            "已连接" if models else "连接 ChatGPT 后选择模型。")))
         return False
 
     def _selected(self, *_):
@@ -136,8 +147,9 @@ class ChatGPTSettings(Gtk.Box):
             self._run(lambda: self.client.select(profile_id))
 
     def _model_changed(self, *_):
-        if not self._updating:
-            self.model = self.models.get_active_id() or ""
+        selected = self.models.get_active_id() or ""
+        if not self._updating and self.model != selected:
+            self.model = selected
             self._changed()
 
     def ready(self):
@@ -148,6 +160,7 @@ class ChatGPTSettings(Gtk.Box):
         self._revision += 1
         self._busy = False
         if self._owns_sign_in:
+            self.cancel_button.set_visible(False)
             self.client.cancel_sign_in()
         self._owns_sign_in = False
 

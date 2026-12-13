@@ -14,7 +14,6 @@ from doubao_input.settings import Settings
 
 class EnglishSpellingTests(unittest.TestCase):
     def setUp(self):
-        self.enterContext(patch("doubao_input.polish.read_screen_context", return_value=("", "")))
         root = self.enterContext(tempfile.TemporaryDirectory())
         self.enterContext(patch.dict(os.environ, XDG_CONFIG_HOME=root, XDG_DATA_HOME=root))
         folder = Path(root) / "fcitx5/pinyin"
