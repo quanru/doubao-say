@@ -112,6 +112,13 @@ class PolishSettings(Gtk.Box):
         help_expander = Gtk.Expander(label=tr("How polishing works and model tips", "润色说明与模型建议"))
         help_expander.set_child(help_content)
         self.details.append(help_expander)
+        self.fcitx = Gtk.CheckButton(label=tr("Use Fcitx5 Pinyin dictionary", "参考 Fcitx5 拼音词库"),
+                                    active=settings.fcitx_enabled)
+        self.details.append(self.fcitx)
+        self.details.append(Gtk.Label(xalign=0, wrap=True, label=tr(
+            "Previews and polishing send up to five matching suggestions, including matching automatic English hotwords, to your model.",
+            "预览和润色时，最多向模型发送 5 条匹配建议，包括命中的英文自动热词。")))
+        self.fcitx.connect("toggled", self._queue_save)
         restore = Gtk.Button(label=tr("Restore default prompts", "恢复默认提示词"))
         restore.connect("clicked", self._restore_prompts)
         restore.get_child().set_wrap(True)
@@ -167,6 +174,7 @@ class PolishSettings(Gtk.Box):
         prompt_en = en_buffer.get_text(en_buffer.get_start_iter(),
                                        en_buffer.get_end_iter(), True)
         settings = replace(self._settings, polish_enabled=self.enabled.get_active(),
+            fcitx_enabled=self.fcitx.get_active(),
             polish_provider=self.provider.get_active_id(), polish_chatgpt_model=self.chatgpt.model,
             polish_base_url=self.base_url.get_text().strip(),
             polish_model=self.model.get_text().strip(),

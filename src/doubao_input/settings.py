@@ -278,6 +278,7 @@ class Settings:
     reduced_motion: bool = False
     waveform_style: str = "bars"
     polish_enabled: bool = False
+    fcitx_enabled: bool = False
     polish_provider: str = "api"
     polish_chatgpt_model: str = ""
     polish_base_url: str = "https://api.openai.com/v1"
@@ -307,7 +308,7 @@ class Settings:
             raise ValueError(tr("Unsupported recognition service", "不支持的语音识别服务"))
         if type(self.reduced_motion) is not bool or type(self.onboarding_complete) is not bool:
             raise ValueError("Invalid preference type")
-        if type(self.polish_enabled) is not bool:
+        if type(self.polish_enabled) is not bool or type(self.fcitx_enabled) is not bool:
             raise ValueError(tr("Invalid polishing setting", "无效的润色设置"))
         if self.polish_provider not in ("api", "chatgpt"):
             raise ValueError(tr("Invalid polishing provider", "无效的润色服务"))

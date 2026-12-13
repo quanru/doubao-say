@@ -306,6 +306,9 @@ class VoiceMixin:
             diagnostics.add("delivery_pending" if status == "pending"
                             else "delivery_finished")
         self.recent.status = status
+        personal = getattr(self, "_personal_window", None)
+        if status in ("sent", "attempted") and personal and personal.auto_hotwords.get_active():
+            personal.refresh_hotwords()
         messages = {
             "pending": tr("Sending text…", "正在输入…"),
             "attempted": tr("Input sent. If text is missing, copy or retry below.", "已发送输入操作；若未出现文字，可在下方复制或重试。"),
@@ -426,7 +429,7 @@ class VoiceMixin:
         # Settings snapshot. Merge only its fields into the current settings so
         # a delayed polish save cannot revert the trigger key or other options.
         settings = replace(self.settings,
-            polish_enabled=settings.polish_enabled,
+            polish_enabled=settings.polish_enabled, fcitx_enabled=settings.fcitx_enabled,
             polish_provider=settings.polish_provider,
             polish_chatgpt_model=settings.polish_chatgpt_model,
             polish_base_url=settings.polish_base_url,
@@ -470,7 +473,7 @@ class VoiceMixin:
         if self._busy():
             raise ValueError(tr("Finish the current operation first.", "请先结束当前操作。"))
         self._polisher.start(tr("Um, I think, I think this is a test.", "嗯，我觉得，就是说，这是一个测试。"),
-                             settings, key, completed)
+                             settings, key, completed, probe=True)
 
 
     def _polish_key(self):

@@ -68,6 +68,20 @@ def window_text(window, api, transcript):
     return select_context(transcript, candidates, include_spelling=True)
 
 
+def han_sounds(text):
+    han = sorted(set(re.findall(r"[\u3400-\u9fff]", text)))
+    sounds = {}
+    if han:
+        try:
+            result = subprocess.run(["uconv", "-x", "Han-Latin; Latin-ASCII; Lower"],
+                input="\n".join(han), capture_output=True, text=True, timeout=0.25)
+            if result.returncode == 0:
+                sounds = dict(zip(han, result.stdout.splitlines()))
+        except (OSError, subprocess.TimeoutExpired):
+            pass
+    return sounds
+
+
 def select_context(transcript, candidates, *, include_spelling=False):
     # Reserve the local text budget for focus before considering window labels.
     lines = []
@@ -77,16 +91,7 @@ def select_context(transcript, candidates, *, include_spelling=False):
             continue
         lines.append(line)
         remaining -= len(line)
-    han = sorted(set(re.findall(r"[\u3400-\u9fff]", transcript + "".join(lines))))
-    sounds = {}
-    if han and lines:
-        try:
-            result = subprocess.run(["uconv", "-x", "Han-Latin; Latin-ASCII; Lower"],
-                input="\n".join(han), capture_output=True, text=True, timeout=1)
-            if result.returncode == 0:
-                sounds = dict(zip(han, result.stdout.splitlines()))
-        except (OSError, subprocess.TimeoutExpired):
-            pass
+    sounds = han_sounds(transcript + "".join(lines)) if lines else {}
 
     if include_spelling:
         utterance = re.fullmatch(r"([\u3400-\u9fff]{2,6})([。！？.!?…]*)", transcript)

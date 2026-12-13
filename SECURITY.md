@@ -19,6 +19,22 @@ submitted after a pause while recording is still active. The endpoint operator's
 retention, training and privacy terms apply. Doubao Say does not log the text or
 include the polishing API key in diagnostics.
 
+Linux automatic hotwords are a separate opt-in under Vocabulary. Volcengine
+may receive up to 16 automatically selected terms per recognition request,
+even with polishing off. Local matching reads Fcitx5 custom phrases and the
+Pinyin user dictionary and considers up to 512 characters from each of the
+last 64 eligible history entries. Terms can include private names. The feature
+sends no history sentences or usage counts. Pausing history suspends selection.
+
+On Linux, the optional Fcitx5 spelling switch reads the local Pinyin user dictionary
+and caches its index in memory. Previews and polishing may send up to five matching
+suggestions, including private dictionary terms, to the configured model. This
+lookup is off by default and does not add terms to recognition requests.
+
+When both Linux Fcitx5 switches are enabled, matching English automatic hotwords
+may also reach the polishing provider within the same five-suggestion limit.
+The remaining automatic hotword list is excluded from this lookup.
+
 Official Volcengine recognition sends a bounded subset of personal vocabulary,
 including explicitly confirmed spellings, as request hotwords. Optional polishing
 also receives your vocabulary and relevant confirmed correction pairs with example

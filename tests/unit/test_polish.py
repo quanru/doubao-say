@@ -30,6 +30,8 @@ class StreamResponse(Response):
 
 class PolishTest(TestCase):
     def setUp(self):
+        root = self.enterContext(tempfile.TemporaryDirectory())
+        self.enterContext(patch.dict(os.environ, XDG_CONFIG_HOME=root))
         self.screen_context = self.enterContext(
             patch("doubao_input.polish.read_screen_context", return_value=("", "")))
 
@@ -238,6 +240,7 @@ class PolishTest(TestCase):
         client = Mock()
 
         def polish(text, **_kwargs):
+            text = json.loads(text)["transcript"]
             if text == "preview":
                 release_preview.wait(2)
             return text + " polished"

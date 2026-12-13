@@ -110,7 +110,10 @@ class CorrectionTests(TestCase):
 
     def test_hotword_wire_is_string_bounded_and_skips_overlong_terms(self):
         context = hotword_context(["Midscene", "火山引擎", "Vibelet"] + [f"word{i}" for i in range(197)])
-        self.assertLessEqual(len(context.encode()), 100)
+        sent = [entry["word"] for entry in json.loads(context)["hotwords"]]
+        self.assertGreater(len(sent), 3)
+        self.assertLessEqual(len(sent), 16)
+        self.assertLessEqual(len(" ".join(sent).encode()), 100)
         self.assertEqual(json.loads(context)["hotwords"][0], {"word": "Midscene"})
         packet = full_request(hotwords=["Midscene"])
         request = json.loads(gzip.decompress(packet[12:]))["request"]

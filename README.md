@@ -369,6 +369,37 @@ up to 200 terms of 80 characters). Official Volcengine ASR sends a length-limite
 subset as session hotwords, prioritizing spellings you explicitly confirmed.
 The vocabulary page previews the actual subset. Doubao Web and other engines use
 this list only as context during AI polishing. This does not retrain the model.
+
+On Linux, **Vocabulary & history → Personal vocabulary → Auto-select Fcitx5 hotwords** optionally adds
+up to 16 terms to Volcengine recognition. The app matches the most recent
+64 delivered or attempted polished or confirmed dictations against Fcitx5
+`customphrase` and `user.dict` locally. It favors recent and frequent names,
+including capitalized English names and Chinese phrases with common technical
+or organization suffixes. A product prefix may stand in for a longer phrase
+when supported by multiple dictionary entries and a separate usage pattern.
+Confirmed spellings and manual vocabulary have priority. Check the hotword
+preview for the current selection. Pausing history stops automatic selection.
+The polishing switch below works independently.
+
+Linux limits the combined request to 16 terms and 100 UTF-8 bytes of term text
+including separators. Volcengine may truncate the list using its own token count.
+The preview shows the submitted list. Dictation polishing treats the transcript
+as JSON data and falls back to the original when local checks detect an answer
+or excessive expansion. Questions stay visible as recognized until validation.
+
+On Linux, enable **Trigger settings → Voice polishing → Use Fcitx5 Pinyin dictionary**
+to look up phrases locally in Fcitx5’s `pinyin/user.dict` with `libime_pinyindict`
+and `uconv`. Previews and polishing send up to five matching hints to your model.
+Chinese phrases must have 4–12 characters, matching pinyin and one different character.
+The switch also enables 米德森 → Midscene and 欧马奇 → Omarchy, even without a dictionary.
+The model decides whether the context supports a change.
+
+With both Fcitx5 switches on, English automatic hotwords matching the transcript
+share the five-hint budget. After successful polishing, local spelling checks can
+restore names such as MID scene → Midscene when only spaces and case differ.
+Manual spellings and confirmed corrections take priority. Original recognition
+text stays available in history.
+
 From an input-history entry, select the wrong term and choose **Correct & remember…**,
 or select it in the dialog to fill it in. Enter the correct spelling, review the preview, then confirm. Only that explicit
 action creates memory. Original recognition and polishing output are preserved.
