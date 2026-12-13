@@ -256,6 +256,9 @@ class VoiceMixin:
             diagnostics.add("delivery_pending" if status == "pending"
                             else "delivery_finished")
         self.recent.status = status
+        personal = getattr(self, "_personal_window", None)
+        if status in ("sent", "attempted") and personal and personal.auto_hotwords.get_active():
+            personal.refresh_hotwords()
         messages = {
             "pending": tr("Sending text…", "正在输入…"),
             "attempted": tr("Input sent. Copy or retry from Dictation history → Recent text.", "已发送输入操作，可在「听写历史 → 最近文字」复制或重试。"),

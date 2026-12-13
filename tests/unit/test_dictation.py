@@ -93,7 +93,7 @@ class DictationTest(TestCase):
         self.addCleanup(manager.close)
         session = manager.context.session = Mock()
         done = Event()
-        with patch("doubao_input.polish.polish_prompt_for_text") as personalize:
+        with patch("doubao_input.polish.prepare_dictation") as personalize:
             manager.start("synthetic", Settings(screen_context_enabled=True), "fake", lambda *_: done.set(), probe=True)
             self.assertTrue(done.wait(1))
             personalize.assert_not_called()

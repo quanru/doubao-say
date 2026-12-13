@@ -21,6 +21,7 @@ class PersonalWindow:
         self.loading = False
         self.busy = False
         self.generation = 0
+        self.preview_generation = 0
         self.limit = 100
         self.candidates = []
         self.choices = []
@@ -101,6 +102,13 @@ class PersonalWindow:
         self.words_editor, scroll = self.editor(130)
         self.words_editor.get_buffer().connect("changed", self.changed)
         vocabulary.append(scroll)
+        self.auto_hotwords = Gtk.CheckButton(label=tr("Auto-select Fcitx5 hotwords",
+                                                      "自动选择 Fcitx5 热词"))
+        self.auto_hotwords.connect("toggled", self.toggle_auto_hotwords)
+        vocabulary.append(self.auto_hotwords)
+        vocabulary.append(self.label(tr(
+            "Send up to 16 dictionary terms from recent dictations to Volcengine. Pausing history stops automatic selection.",
+            "从近期听写中匹配词库，每次最多向火山引擎发送 16 个自动热词。暂停历史记录后停止自动选词。")))
         self.hotword_preview = self.label("")
         vocabulary.append(self.hotword_preview)
         buttons = Gtk.Box(spacing=8)
@@ -202,6 +210,7 @@ class PersonalWindow:
             if not self.dirty:
                 self.words_editor.get_buffer().set_text("\n".join(self.store.words()))
             self.enabled.set_active(self.store.enabled())
+            self.auto_hotwords.set_active(self.store.auto_hotwords_enabled())
             rows = self.store.history(limit=self.limit)
             from doubao_input.input_latency import latency_summary
             from doubao_input.personal_corrections import repeated_edits
@@ -256,14 +265,43 @@ class PersonalWindow:
 
     def refresh_hotwords(self):
         from doubao_input.personal_corrections import hotword_context
-        context = hotword_context(self.store.recognition_words())
-        words = [item["word"] for item in json.loads(context)["hotwords"]] if context else []
-        self.hotword_preview.set_text(tr("Official ASR hotword preview: ", "官方 ASR 热词预览：") + (" · ".join(words) or tr("None", "暂无")))
+        self.preview_generation += 1
+        generation = self.preview_generation
+
+        def display(words):
+            if generation == self.preview_generation:
+                self.hotword_preview.set_text(tr("Official ASR hotword preview: ", "官方 ASR 热词预览：")
+                                              + (" · ".join(words) or tr("None", "暂无")))
+            return False
+
+        def load():
+            try:
+                context = hotword_context(self.store.recognition_words())
+                words = [item["word"] for item in json.loads(context)["hotwords"]] if context else []
+            except Exception:
+                words = [tr("Preview unavailable", "预览不可用")]
+            GLib.idle_add(display, words)
+
+        self.hotword_preview.set_text(tr("Loading hotword preview…", "正在加载热词预览…"))
+        Thread(target=load, daemon=True).start()
+
+    def toggle_auto_hotwords(self, *_):
+        if self.loading:
+            return
+        try:
+            self.store.set_auto_hotwords(self.auto_hotwords.get_active())
+            self.refresh_hotwords()
+        except Exception:
+            self.loading = True
+            self.auto_hotwords.set_active(not self.auto_hotwords.get_active())
+            self.loading = False
+            self.feedback.set_text(tr("Could not update hotwords.", "无法更新热词。"))
 
     def toggle_history(self, *_):
         if not self.loading:
             try:
                 self.store.set_enabled(self.enabled.get_active())
+                self.refresh_hotwords()
             except Exception:
                 self.feedback.set_text(tr("Could not save history preference.", "历史记录设置保存失败。"))
 
@@ -468,6 +506,7 @@ class PersonalWindow:
             self.refresh(); self.render_candidates()
 
     def release(self):
+        self.preview_generation += 1
         if self.correction_window:
             self.correction_window.close()
         self.generation += 1

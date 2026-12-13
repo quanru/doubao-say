@@ -86,14 +86,8 @@ def bounded_candidates(candidates):
     return {line: candidates[line] for line in lines}
 
 
-def select_context(transcript, candidates):
-    """Return ranked hints only. A matching pronunciation never replaces speech."""
-    from doubao_input.personal import STOP_WORDS
-
-    lines = bounded_candidates(candidates)
-    if not lines:
-        return ""
-    han = sorted(set(re.findall(r"[\u3400-\u9fff]", transcript + "".join(lines))))
+def han_sounds(text):
+    han = sorted(set(re.findall(r"[\u3400-\u9fff]", text)))
     sounds = {}
     if han:
         try:
@@ -103,6 +97,17 @@ def select_context(transcript, candidates):
                 sounds = dict(zip(han, result.stdout.splitlines()))
         except (OSError, subprocess.TimeoutExpired):
             pass
+    return sounds
+
+
+def select_context(transcript, candidates):
+    """Return ranked hints only. A matching pronunciation never replaces speech."""
+    from doubao_input.personal import STOP_WORDS
+
+    lines = bounded_candidates(candidates)
+    if not lines:
+        return ""
+    sounds = han_sounds(transcript + "".join(lines))
 
     def fuzzy(syllable):
         if syllable.startswith(("zh", "ch", "sh")):

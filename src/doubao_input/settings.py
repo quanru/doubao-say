@@ -280,6 +280,7 @@ class Settings:
     waveform_style: str = "bars"
     polish_enabled: bool = False
     screen_context_enabled: bool = False
+    fcitx_enabled: bool = False
     app_rules_enabled: bool = False
     app_rules: str = DEFAULT_RULES
     polish_provider: str = "api"
@@ -312,7 +313,7 @@ class Settings:
         if type(self.reduced_motion) is not bool or type(self.onboarding_complete) is not bool:
             raise ValueError("Invalid preference type")
         parse_rules(self.app_rules)
-        if any(type(value) is not bool for value in (self.polish_enabled, self.screen_context_enabled, self.app_rules_enabled)):
+        if any(type(value) is not bool for value in (self.polish_enabled, self.screen_context_enabled, self.fcitx_enabled, self.app_rules_enabled)):
             raise ValueError(tr("Invalid polishing setting", "无效的润色设置"))
         if self.polish_provider not in ("api", "chatgpt"):
             raise ValueError(tr("Invalid polishing provider", "无效的润色服务"))
@@ -501,6 +502,7 @@ def merge_polishing(current: Settings, settings: Settings) -> Settings:
     return replace(current,
         polish_enabled=settings.polish_enabled,
         screen_context_enabled=settings.screen_context_enabled,
+        fcitx_enabled=settings.fcitx_enabled,
         app_rules_enabled=settings.app_rules_enabled, app_rules=settings.app_rules,
         polish_provider=settings.polish_provider,
         polish_chatgpt_model=settings.polish_chatgpt_model,

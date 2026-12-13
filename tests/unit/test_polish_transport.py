@@ -53,6 +53,8 @@ class PolishTransportTest(TestCase):
             def do_POST(self):
                 body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
                 text = body["messages"][-1]["content"]
+                if text.startswith('{"transcript"'):
+                    text = json.loads(text)["transcript"]
                 owner.requests.append((text, self.headers.get("Authorization")))
                 if text.startswith("redirect"):
                     self.send_response(int(text.split("-")[1]))
@@ -200,7 +202,7 @@ class PolishTransportTest(TestCase):
                 except queue.Empty:
                     pass
             self.assertTrue(results)
-        with patch("doubao_input.polish.polish_prompt_for_text", return_value="synthetic"):
+        with patch("doubao_input.polish.prepare_dictation", return_value=("synthetic", {})):
             manager.start("heartbeat", settings, "synthetic-key", lambda *args: results.append(args), progress=lambda _: None)
             self.assertTrue(self.streaming.wait(1))
             blocked = manager._future

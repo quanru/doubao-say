@@ -100,6 +100,13 @@ class PolishSettings(Gtk.Box):
             "开启后，预览和润色会附带录音窗口中的相关文字，最多 300 字。")))
         self.context.connect("notify::active", self._queue_save)
 
+        self.fcitx = Gtk.Switch(active=settings.fcitx_enabled)
+        self.details.append(preference_line(tr("Use Fcitx5 Pinyin dictionary", "参考 Fcitx5 拼音词库"), self.fcitx))
+        self.details.append(setting_hint(tr(
+            "Previews and polishing send up to five matching suggestions, including matching automatic English hotwords, to your model.",
+            "预览和润色时，最多向模型发送 5 条匹配建议，包括命中的英文自动热词。")))
+        self.fcitx.connect("notify::active", self._queue_save)
+
         prompts = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8, margin_top=8)
         self.prompt_zh = self._prompt_editor(prompts, tr("Chinese", "中文"), settings.polish_prompt_zh)
         self.prompt_en = self._prompt_editor(prompts, tr("English", "英文"), settings.polish_prompt_en)
@@ -194,6 +201,7 @@ class PolishSettings(Gtk.Box):
                                        en_buffer.get_end_iter(), True)
         rules = self.rules.get_buffer()
         settings = replace(self._settings, screen_context_enabled=self.context.get_active(),
+            fcitx_enabled=self.fcitx.get_active(),
             app_rules_enabled=self.rules_enabled.get_active(),
             app_rules=rules.get_text(rules.get_start_iter(), rules.get_end_iter(), True),
             polish_enabled=self.enabled.get_active(),

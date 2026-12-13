@@ -49,15 +49,20 @@ def correction_prompt(prompt, text, corrections):
         "Never apply global replacements.\n" + json.dumps(references, ensure_ascii=False)
 
 
+MAX_HOTWORDS = 16
+
+
 def hotword_context(words):
-    """Conservative bound for the current 100-token bidirectional ASR interface."""
+    """Budget UTF-8 word bytes plus separators. The server applies its own token cutoff."""
     selected = []
+    remaining = 100
     for word in normalize_words("\n".join(words)):
-        candidate = {"hotwords": [{"word": item} for item in selected + [word]]}
-        encoded = json.dumps(candidate, ensure_ascii=False, separators=(",", ":"))
-        # Bound the entire JSON by UTF-8 bytes, rather than guessing the provider's tokenizer.
-        if len(encoded.encode("utf-8")) <= 100:
+        cost = len(word.encode("utf-8")) + bool(selected)
+        if cost <= remaining:
             selected.append(word)
+            remaining -= cost
+        if len(selected) >= MAX_HOTWORDS:
+            break
     return json.dumps({"hotwords": [{"word": word} for word in selected]}, ensure_ascii=False, separators=(",", ":")) if selected else None
 
 

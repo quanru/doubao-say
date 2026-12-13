@@ -179,9 +179,28 @@ class PersonalStore:
         with self.database() as db:
             db.execute("DELETE FROM corrections WHERE key=?", (key,))
 
+    def auto_hotwords_enabled(self):
+        with self.database() as db:
+            return bool(db.execute("SELECT 1 FROM preferences WHERE key='auto_hotwords' AND value='1'").fetchone())
+
+    def set_auto_hotwords(self, enabled):
+        with self.database() as db:
+            db.execute("INSERT OR REPLACE INTO preferences VALUES ('auto_hotwords', ?)", ("1" if enabled else "0",))
+
+    def automatic_words(self):
+        if not self.auto_hotwords_enabled() or not self.enabled():
+            return []
+        from doubao_input.automatic_hotwords import rank_hotwords
+        with self.database() as db:
+            rows = db.execute("""SELECT substr(COALESCE(c.text, h.output), 1, 512)
+                FROM history h LEFT JOIN confirmed_history c ON c.history_id=h.id
+                WHERE h.status IN ('sent','attempted') AND (h.polished=1 OR c.text IS NOT NULL)
+                ORDER BY h.created DESC, h.rowid DESC LIMIT 64""").fetchall()
+        return rank_hotwords(rows)
+
     def recognition_words(self):
         # Confirmed spellings have priority; memory and manually entered words stay separately editable.
-        words = [item["corrected"] for item in self.corrections()] + self.words()
+        words = [item["corrected"] for item in self.corrections()] + self.words() + self.automatic_words()
         selected, seen = [], set()
         for word in words:
             if word.casefold() not in seen:

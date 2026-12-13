@@ -29,6 +29,11 @@ class StreamResponse(Response):
 
 
 class PolishTest(TestCase):
+    def setUp(self):
+        # Keep prompt assertions independent of the desktop's vocabulary and corrections.
+        root = self.enterContext(tempfile.TemporaryDirectory())
+        self.enterContext(patch.dict(os.environ, XDG_CONFIG_HOME=root))
+
     def test_screen_context_ranks_and_bounds_references(self):
         from doubao_input.screen_context import select_context
         candidates = {"旧消息归档": 0, "评审负责人：沈栩宁": 0, "11:30": 3}
@@ -236,6 +241,7 @@ class PolishTest(TestCase):
         client = Mock()
 
         def polish(text, **_kwargs):
+            text = json.loads(text)["transcript"]
             if text == "preview":
                 release_preview.wait(2)
             return text + " polished"
