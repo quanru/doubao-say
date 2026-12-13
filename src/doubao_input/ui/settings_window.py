@@ -107,8 +107,10 @@ class SettingsWindow:
         populate(self.microphone, self.sources, settings.microphone)
         microphone_controls = Gtk.Box(spacing=8)
         microphone_controls.append(self.microphone)
-        self.microphone_refresh = Gtk.Button(label=tr("Refresh", "刷新"))
-        self.microphone_refresh.set_tooltip_text(tr("Refresh microphones", "刷新麦克风列表"))
+        refresh_label = tr("Refresh microphones", "刷新麦克风列表")
+        self.microphone_refresh = Gtk.Button.new_from_icon_name("view-refresh-symbolic")
+        self.microphone_refresh.set_tooltip_text(refresh_label)
+        self.microphone_refresh.update_property([Gtk.AccessibleProperty.LABEL], [refresh_label])
         self._scan = MicrophoneScan(self.microphone, microphones, self._refresh_microphones,
                                     self.microphone_refresh)
         microphone_controls.append(self.microphone_refresh)
