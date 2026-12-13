@@ -285,7 +285,6 @@ class ControlWindow:
         heading.add_css_class("app-title")
         # Keep both right-side actions reachable in narrow tiled windows.
         heading.set_ellipsize(Pango.EllipsizeMode.END)
-        heading.set_width_chars(4)
         header.append(heading)
         self._update_button = Gtk.Button(label=tr("Check updates", "检查更新"))
         self._update_button.add_css_class("update-button")
@@ -349,7 +348,7 @@ class ControlWindow:
             return widget
 
         account = page("account", tr("Sign in", "登录"), "", "")
-        provider_row = Gtk.Box(spacing=12)
+        provider_row = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
         provider_row.add_css_class("settings-row")
         provider_row.append(Gtk.Label(
             label=tr("Recognition service", "语音识别服务"),
