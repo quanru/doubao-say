@@ -16,6 +16,7 @@ class ASRKeyPersistenceTest(TestCase):
         entry.get_text.side_effect = lambda: self.draft
         entry.set_text.side_effect = lambda text: setattr(self, "draft", text)
         view = SimpleNamespace(
+            polish=None, personal=None, select_page=Mock(),
             _updating=False, _asr_save_source=0, _asr_has_key=False, _asr_testing=False,
             asr_key=entry, asr_status=Mock(), asr_provider=Mock(), status=Mock(),
             _sync_provider_details=Mock(), _restore_controls=Mock(),
@@ -81,6 +82,7 @@ class ASRKeyPersistenceTest(TestCase):
         view.trigger_picker = Mock()
         view.vibekey_pickers = []
         self.assertTrue(SettingsWindow._close(view))
+        view.select_page.assert_called_once_with("recognition")
         view._save_current.assert_not_called()
         self.assertEqual(self.draft, "synthetic-volcengine")
 

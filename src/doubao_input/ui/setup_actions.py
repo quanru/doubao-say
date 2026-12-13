@@ -14,10 +14,6 @@ class SetupActions:
     apply_key: Callable[[int, tuple[int, ...]], None] = lambda key, modifiers=(): None
     capture_key: Callable | None = None
     cancel_key_capture: Callable[[], None] = lambda: None
-    polish_settings: Callable[[], object] = lambda: None
-    polish_has_key: Callable[[], bool] = lambda: False
-    save_polish: Callable = lambda settings, key: None
-    test_polish: Callable = lambda settings, key, done: None
     apply_microphone: Callable[[str], None] = lambda device: None
     apply_asr_provider: Callable[[str], None] = lambda provider: None
     asr_has_key: Callable[[], bool] = lambda: False

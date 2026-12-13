@@ -13,13 +13,15 @@ from doubao_input.ui.settings_window import SettingsWindow
 
 
 class SetupActionsTest(unittest.TestCase):
-    def test_settings_show_rescans_microphones_before_presenting(self):
-        view = SimpleNamespace(_refresh_microphones=Mock(), window=Mock())
-
+    def test_settings_rescans_only_when_microphone_selector_is_mapped(self):
+        view = SimpleNamespace(_scan=Mock(), microphone=Mock(), window=Mock())
+        view.microphone.get_mapped.return_value = False
         SettingsWindow.show(view)
-
-        view._refresh_microphones.assert_called_once_with()
         view.window.present.assert_called_once_with()
+        view._scan.start.assert_not_called()
+        view.microphone.get_mapped.return_value = True
+        SettingsWindow.show(view)
+        view._scan.start.assert_called_once_with()
 
     def test_settings_microphone_refresh_preserves_saved_selection(self):
         view = SimpleNamespace(
@@ -29,12 +31,9 @@ class SetupActionsTest(unittest.TestCase):
             status=Mock(),
             sources=[],
         )
-        with patch("doubao_input.ui.settings_window.microphones", return_value=[
-                ("built-in", "Built-in microphone"),
-                ("usb-mic", "USB microphone"),
-        ]):
-            SettingsWindow._refresh_microphones(view, announce=True)
-
+        SettingsWindow._refresh_microphones(view, [
+            ("built-in", "Built-in microphone"), ("usb-mic", "Desk microphone")
+        ], announce=True)
         self.assertEqual([key for key, _ in view.sources], ["", "built-in", "usb-mic"])
         view.microphone.set_model.assert_called_once()
         view.microphone.set_selected.assert_called_once_with(2)
@@ -49,8 +48,7 @@ class SetupActionsTest(unittest.TestCase):
             status=Mock(),
             sources=[],
         )
-        with patch("doubao_input.ui.settings_window.microphones", return_value=[]):
-            SettingsWindow._refresh_microphones(view, announce=True)
+        SettingsWindow._refresh_microphones(view, [], announce=True)
 
         self.assertEqual([key for key, _ in view.sources], ["", "unplugged-mic"])
         view.microphone.set_selected.assert_called_once_with(1)
@@ -98,7 +96,8 @@ class SetupActionsTest(unittest.TestCase):
         app._overlay.show_error.assert_called_once()
         title, detail, open_settings = app._overlay.show_error.call_args.args
         self.assertIn("api key", detail.lower())
-        self.assertEqual(open_settings, app._show_settings)
+        open_settings()
+        app._show_settings.assert_called_once_with("recognition")
         self.assertIsNone(app._login_attempt)
 
     def test_service_request_error_uses_overlay_without_opening_settings(self):
@@ -313,7 +312,7 @@ class SetupActionsTest(unittest.TestCase):
         )
         view.asr_key.get_text.return_value = "test-key"
         view._save_asr_key_now = lambda: SettingsWindow._save_asr_key_now(view)
-        view.flush_edits = lambda: SettingsWindow.flush_edits(view)
+        view._flush_asr_key = lambda: SettingsWindow._flush_asr_key(view)
         view._asr_tested = lambda result, error: SettingsWindow._asr_tested(
             view, result, error)
 

@@ -59,3 +59,33 @@ def hotword_context(words):
         if len(encoded.encode("utf-8")) <= 100:
             selected.append(word)
     return json.dumps({"hotwords": [{"word": word} for word in selected]}, ensure_ascii=False, separators=(",", ":")) if selected else None
+
+
+def repeated_edits(rows):
+    """Suggest short, repeated, single-span changes for explicit review."""
+    from collections import Counter
+    counts = Counter()
+    examples = {}
+    for row in rows:
+        if not row["polished"] or row["status"] not in ("sent", "attempted") or row["confirmed"]:
+            continue
+        raw, output = (row[field].strip(" 。！？.!?") for field in ("original", "output"))
+        start = 0
+        for a, b in zip(raw, output):
+            if a != b:
+                break
+            start += 1
+        end = 0
+        for a, b in zip(reversed(raw[start:]), reversed(output[start:])):
+            if a != b:
+                break
+            end += 1
+        # Keep a complete short term instead of proposing an isolated suffix.
+        if raw != output and max(len(raw), len(output)) <= 6:
+            start = end = 0
+        raw, output = raw[start:len(raw)-end], output[start:len(output)-end]
+        if all(re.fullmatch(r"[\w-]{1,24}", value) and not value.isnumeric() for value in (raw, output)):
+            pair = raw, output
+            counts[pair] += 1
+            examples[pair] = row
+    return [(a, b, count, examples[a, b]) for (a, b), count in counts.most_common(10) if count >= 2]

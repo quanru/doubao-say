@@ -119,6 +119,7 @@ final class PasteHelper {
         if method == "direct" { return true }
         return method == "auto" && selectedTextWritable && nativeField
     }
+    var allowFollowup: () -> Bool = { true }
     func cancel() { generation = UUID() }
     func deliver(_ text: String, target _: InputTarget?, method: String = "auto", sendEnter: Bool = false, completion: @escaping (Bool) -> Void) {
         cancel()
@@ -212,6 +213,7 @@ final class PasteHelper {
             guard target.isCurrent(), AXIsProcessTrusted() else {
                 self.failure = .enterSkipped; completion(true); return
             }
+            guard self.allowFollowup() else { completion(true); return }
             Self.sendShortcut(Shortcut(keyCode: 36, modifiers: 0)); completion(true)
         }
     }

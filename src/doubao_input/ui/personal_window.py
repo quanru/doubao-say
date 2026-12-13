@@ -7,7 +7,7 @@ from gi.repository import Gdk, GLib, Gtk
 
 from doubao_input.i18n import tr
 from doubao_input.personal import SUGGESTION_PROMPT, parse_suggestions
-from doubao_input.polish import PolishClient
+from doubao_input.polish import PolishClient, request_polish
 from doubao_input.ui.style import apply_window_style
 
 
@@ -17,6 +17,7 @@ class PersonalWindow:
         self.recent, self.retry = recent, retry
         self.window = None
         self.timer = 0
+        self.dirty = False
         self.loading = False
         self.busy = False
         self.generation = 0
@@ -66,13 +67,19 @@ class PersonalWindow:
     def set_recent(self, text, status=None):
         if self.window:
             self.recent_editor.get_buffer().set_text(text)
-            if status:
+            if status is not None:
                 self.recent_status.set_text(status)
 
-    def build(self):
-        self.window = Gtk.Window(title=tr("Vocabulary & history", "个人词汇与历史"), default_width=740, default_height=640)
-        self.window.connect("close-request", self.close)
-        apply_window_style(self.window)
+    def select(self, index):
+        self.notebook.set_current_page(index)
+
+    def build(self, host=None):
+        self.window = host
+        if host is None:
+            self.window = Gtk.Window(title=tr("Vocabulary & history", "个人词汇与历史"),
+                                     default_width=740, default_height=640)
+            self.window.connect("close-request", self.close)
+            apply_window_style(self.window)
         outer = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
         notebook = Gtk.Notebook(vexpand=True)
         self.notebook = notebook
@@ -90,48 +97,69 @@ class PersonalWindow:
         recent.append(buttons)
 
         vocabulary = self.page(notebook, tr("Personal vocabulary", "个人词汇"), scroll=True)
-        vocabulary.append(self.label(tr("One term per line, saved automatically. Official Volcengine ASR sends a length-limited subset as hotwords, prioritizing confirmed spellings. Doubao Web and other engines use this list only during AI polishing. This does not train the recognition model.", "每行一个词，自动保存。官方火山引擎 ASR 会发送受长度限制的热词，已确认的词优先；豆包 Web 和其他引擎仅在 AI 润色时参考。不会训练识别模型。")))
+        vocabulary.append(self.label(tr("One term per line. Volcengine receives a short hotword list, confirmed spellings first. Other services use terms only for polishing.", "每行一词。火山引擎会接收部分热词，优先使用已确认的词。其他服务仅在润色时参考。")))
         self.words_editor, scroll = self.editor(130)
         self.words_editor.get_buffer().connect("changed", self.changed)
         vocabulary.append(scroll)
         self.hotword_preview = self.label("")
         vocabulary.append(self.hotword_preview)
         buttons = Gtk.Box(spacing=8)
-        self.button(buttons, tr("Local frequencies", "本地词频"), self.statistics)
+        self.local_button = self.button(buttons, tr("Local frequencies", "本地词频"), self.statistics)
         self.ai_button = self.button(buttons, tr("AI organize frequencies", "AI 整理高频词"), self.organize)
         vocabulary.append(buttons)
-        vocabulary.append(self.label(tr("Sent, polished results and corrections you confirmed from the last 30 days are counted. AI receives candidate terms and counts via your polishing service, not full input history. Select terms before adding.", "统计最近 30 天已发送的润色结果和你确认过的纠正。AI 通过你的润色服务接收候选词和次数，不会发送完整历史；选择后才加入词库。")))
+        vocabulary.append(self.label(tr("Counts cover 30 days of sent, polished text and confirmed corrections. Only terms and counts go to the polishing service when you use AI.", "统计近 30 天已发送的润色结果和已确认的纠正。AI 整理仅向润色服务发送候选词和次数。")))
         self.candidate_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
-        candidate_scroll = Gtk.ScrolledWindow(min_content_height=120, vexpand=True)
+        candidate_scroll = Gtk.ScrolledWindow(min_content_height=120, vexpand=True, visible=False)
+        self.candidate_scroll = candidate_scroll
         candidate_scroll.add_css_class("list-scroll-edges")
         candidate_scroll.set_child(self.candidate_box); vocabulary.append(candidate_scroll)
-        self.button(vocabulary, tr("Add selected terms", "添加所选词汇"), self.add_selected)
+        self.add_button = self.button(vocabulary, tr("Add selected terms", "添加所选词汇"), self.add_selected)
+        self.add_button.set_visible(False)
         vocabulary.append(Gtk.Separator())
         vocabulary.append(self.label(tr("Confirmed correction memory", "已确认的纠错记忆")))
-        vocabulary.append(self.label(tr("Only corrections you confirm in Input history are remembered. Context is kept to avoid replacing legitimate words elsewhere.", "只记住你在输入历史中确认过的纠正，保留语境，避免误改其他地方的正确词。")))
+        vocabulary.append(self.label(tr("Only confirmed corrections and their context are remembered.", "只记住你在历史中确认的纠正及其语境。")))
         self.memory_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
         memory_scroll = Gtk.ScrolledWindow(min_content_height=100, vexpand=True)
         memory_scroll.add_css_class("list-scroll-edges")
         memory_scroll.set_child(self.memory_box); vocabulary.append(memory_scroll)
 
         history = self.page(notebook, tr("30-day history", "30 天历史"))
-        self.enabled = Gtk.CheckButton(label=tr("Record this app's dictation history for 30 days", "记录本应用最近 30 天的听写历史"))
+        self.enabled = Gtk.CheckButton(label=tr("Keep dictation history for 30 days", "保留 30 天听写历史"))
         self.enabled.connect("toggled", self.toggle_history); history.append(self.enabled)
-        history.append(self.label(tr("Stored only on this computer; older entries are deleted automatically. Failed input is marked separately. No audio or other applications' typing is recorded.", "仅存本机，超过 30 天自动删除；输入失败单独标记。不保存音频，不记录其他应用中的键盘输入。")))
+        history.append(self.label(tr("Stored locally and deleted on expiry. No audio or typing in other apps is recorded.", "仅存本机，到期自动删除。不记录音频或其他应用的键盘输入。")))
         buttons = Gtk.Box(spacing=8)
         self.button(buttons, tr("Refresh", "刷新"), self.refresh)
         self.button(buttons, tr("Clear history…", "清空历史…"), self.confirm_clear)
         history.append(buttons)
+        self.metrics = self.label("")
+        history.append(self.metrics)
         self.history_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
         scroll = Gtk.ScrolledWindow(vexpand=True)
         scroll.add_css_class("list-scroll-edges")
         scroll.set_child(self.history_box)
         history.append(scroll)
-        self.button(history, tr("Load more", "加载更多"), self.more)
+        self.load_more = self.button(history, tr("Load more", "加载更多"), self.more)
         self.feedback = self.label("")
         self.feedback.set_margin_start(16); self.feedback.set_margin_end(16); self.feedback.set_margin_bottom(12)
         outer.append(self.feedback)
-        self.window.set_child(outer)
+        if host is None:
+            self.window.set_child(outer)
+        else:
+            notebook.set_show_tabs(False)
+            notebook.set_show_border(False)
+            for page, title, link, target in (
+                (recent, tr("Recent text", "最近文字"), tr("Dictation history", "听写历史"), 2),
+                (vocabulary, tr("Vocabulary", "个人词汇"), None, None),
+                (history, tr("Dictation history", "听写历史"), tr("Recent text", "最近文字"), 0),
+            ):
+                header = Gtk.Box(spacing=8)
+                label = Gtk.Label(label=title, xalign=0, hexpand=True, wrap=True)
+                label.add_css_class("settings-section-title")
+                header.append(label)
+                if link:
+                    self.button(header, link, lambda index=target: self.select(index))
+                page.prepend(header)
+        return outer
 
     @staticmethod
     def text(editor):
@@ -146,6 +174,7 @@ class PersonalWindow:
     def changed(self, *_):
         if self.loading:
             return
+        self.dirty = True
         if self.timer:
             GLib.source_remove(self.timer)
         def save():
@@ -153,10 +182,13 @@ class PersonalWindow:
         self.timer = GLib.timeout_add(600, save)
 
     def flush(self):
+        if not self.dirty:
+            return True
         if self.timer:
             GLib.source_remove(self.timer); self.timer = 0
         try:
             self.store.save_words(self.text(self.words_editor))
+            self.dirty = False
             self.refresh_hotwords()
             self.feedback.set_text(tr("Vocabulary saved automatically.", "个人词汇已自动保存。"))
             return True
@@ -167,11 +199,17 @@ class PersonalWindow:
     def refresh(self):
         self.loading = True
         try:
-            if not self.timer:
+            if not self.dirty:
                 self.words_editor.get_buffer().set_text("\n".join(self.store.words()))
             self.enabled.set_active(self.store.enabled())
             rows = self.store.history(limit=self.limit)
+            from doubao_input.input_latency import latency_summary
+            from doubao_input.personal_corrections import repeated_edits
+            self.metrics.set_text(latency_summary(rows))
             self.empty(self.history_box)
+            for source, target, count, example in repeated_edits(rows):
+                self.button(self.history_box, tr("Review repeated edit", "检查重复纠正") + f" · {source} → {target} ×{count}",
+                            lambda row=example, pair=(source, target): self.edit_correction(row, suggestion=pair))
             for item in rows:
                 box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
                 status = tr("Input sent", "已发送输入操作") if item["status"] in ("sent", "attempted") else tr("Kept / not confirmed", "已保留／未确认输入")
@@ -186,21 +224,27 @@ class PersonalWindow:
                 if item["original"] != item["output"]:
                     expander = Gtk.Expander(label=tr("Recognition original", "识别原文"))
                     original = self.label(item["original"]); original.set_selectable(True); expander.set_child(original); box.append(expander)
-                self.button(box, tr("Use in Recent text", "放入最近文字"), lambda text=text: self.recent_editor.get_buffer().set_text(text))
+                    self.button(box, tr("Restore original to Recent text", "撤销润色并放入最近文字"),
+                                lambda original=item["original"]: self.restore_original(original))
+                self.button(box, tr("Use in Recent text", "放入最近文字"), lambda text=text: self.use_recent(text))
                 self.button(box, tr("Correct & remember…", "纠正并记住…"), lambda item=item, output=output: self.edit_correction(item, output))
                 timing = json.loads(item["timing_data"])
                 if timing:
                     box.append(self.label(tr("After stop: ASR / polish / input / total (ms): ", "结束录音后：识别／润色／输入／总耗时（毫秒）：") + " / ".join(str(timing.get(key, 0)) for key in ("asr", "polish", "delivery", "total"))))
                 box.append(Gtk.Separator()); self.history_box.append(box)
+            self.load_more.set_visible(len(rows) >= self.limit)
             if not rows:
-                self.history_box.append(self.label(tr("No input history yet.", "暂无输入历史。")))
+                self.history_box.append(self.label(tr("No dictations yet.", "暂无听写历史。")))
             self.empty(self.memory_box)
             memories = self.store.corrections()
             self.refresh_hotwords()
+            self.hit_labels = {}
             for item in memories:
                 row = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
                 row.append(self.label(item["recognized"] + " → " + item["corrected"]))
                 row.append(self.label(item["context"]))
+                self.hit_labels[item["key"]] = self.label(tr("Select Local frequencies for match counts", "点击本地词频查看命中统计"))
+                row.append(self.hit_labels[item["key"]])
                 self.button(row, tr("Forget", "忘记"), lambda key=item["key"]: self.forget_correction(key))
                 self.memory_box.append(row)
             if not memories:
@@ -230,7 +274,16 @@ class PersonalWindow:
         except Exception:
             self.feedback.set_text(tr("Could not remove correction memory.", "无法删除纠错记忆。"))
 
-    def edit_correction(self, item, selected_label=None):
+    def use_recent(self, text):
+        self.set_recent(text, "")
+        self.select(0)
+
+    def restore_original(self, original):
+        self.use_recent(original)
+        self.feedback.set_text(tr("Original restored in Recent text. Other apps are unchanged.",
+                                  "原文已恢复到最近文字，其他应用中的文字保持不变。"))
+
+    def edit_correction(self, item, selected_label=None, suggestion=None):
         from doubao_input.personal_corrections import confirmation
         if self.correction_window:
             self.correction_window.present(); return
@@ -298,6 +351,8 @@ class PersonalWindow:
                 if 0 < len(term) <= 80 and "\n" not in term:
                     source.set_text(term); selection[0] = (start, end); changed()
         sample.get_buffer().connect("mark-set", buffer_selected)
+        if suggestion:
+            source.set_text(suggestion[0]); target.set_text(suggestion[1])
         if selected_label:
             selected(selected_label)
         changed(); dialog.set_child(box)
@@ -313,7 +368,7 @@ class PersonalWindow:
         def response(window, choice):
             if choice == Gtk.ResponseType.OK:
                 try:
-                    self.generation += 1; self.busy = False; self.ai_button.set_sensitive(True)
+                    self.generation += 1; self._set_busy(False)
                     self.store.clear_history(); self.candidates = []; self.render_candidates(); self.refresh()
                     self.feedback.set_text(tr("Local history cleared.", "本地历史已清空。"))
                 except Exception:
@@ -321,14 +376,48 @@ class PersonalWindow:
             window.destroy()
         dialog.connect("response", response); dialog.present()
 
-    def statistics(self):
-        try:
-            self.candidates = self.store.candidates(); self.render_candidates()
-            self.feedback.set_text(tr("Select useful local candidates before adding.", "请选择有用的本地候选再添加。") if self.candidates else tr("No repeated terms in polished results or confirmed corrections yet.", "润色结果和已确认的纠正中暂时没有重复词汇。"))
-        except Exception:
-            self.feedback.set_text(tr("Could not calculate local frequencies.", "本地词频统计失败。"))
+    def _set_busy(self, busy):
+        self.busy = busy
+        self.local_button.set_sensitive(not busy)
+        self.ai_button.set_sensitive(not busy)
+
+    def statistics(self, then=None):
+        if self.busy:
+            return
+        self._set_busy(True)
+        token = self.generation = self.generation + 1
+        self.feedback.set_text(tr("Counting terms locally…", "正在本机统计词频…"))
+
+        def done(result):
+            if token != self.generation:
+                return False
+            self._set_busy(False)
+            if result is None:
+                self.feedback.set_text(tr("Could not calculate local frequencies.", "本地词频统计失败。"))
+                return False
+            self.candidates, stats = result
+            self.render_candidates()
+            for key, (hits, matches) in stats.items():
+                if key in self.hit_labels:
+                    self.hit_labels[key].set_text(tr("Since confirmation, target present / matching inputs",
+                        "确认后，润色含目标词／原文匹配次数") + f" · {hits}/{matches}")
+            self.feedback.set_text(tr("Select useful candidates before adding.", "请选择有用的本地候选再添加。")
+                if self.candidates else tr("No repeated terms yet.", "暂无重复词汇。"))
+            if then and self.candidates:
+                then()
+            return False
+
+        def worker():
+            try:
+                result = self.store.candidates(), self.store.correction_stats()
+            except Exception:
+                result = None
+            GLib.idle_add(done, result)
+        Thread(target=worker, name="local-frequencies", daemon=True).start()
 
     def render_candidates(self):
+        self.candidate_scroll.set_visible(bool(self.candidates))
+        self.add_button.set_visible(bool(self.candidates))
         self.empty(self.candidate_box); self.choices = []
         for term, count in self.candidates:
             check = Gtk.CheckButton(label=f"{term} · {count}")
@@ -337,23 +426,23 @@ class PersonalWindow:
     def organize(self):
         if self.busy or not self.flush():
             return
-        self.statistics()
-        if not self.candidates:
-            return
+        self.statistics(self._send_candidates)
+
+    def _send_candidates(self):
         try:
             key = self.api_key()
         except Exception:
             key = ""
         if not key:
-            self.feedback.set_text(tr("Configure your polishing API key first.", "请先配置润色 API Key。")); return
+            self.feedback.set_text(tr("Configure your polishing service first.", "请先配置润色服务。")); return
         snapshot, settings = list(self.candidates), self.settings()
-        self.busy = True; self.ai_button.set_sensitive(False)
+        self._set_busy(True)
         token = self.generation = self.generation + 1
         self.feedback.set_text(tr("AI is organizing candidate term counts…", "AI 正在整理候选词频…"))
         def done(result):
             if token != self.generation:
                 return False
-            self.busy = False; self.ai_button.set_sensitive(True)
+            self._set_busy(False)
             if result is None:
                 self.feedback.set_text(tr("AI organization failed. Local candidates remain available.", "AI 整理失败，本地候选仍可使用。"))
             else:
@@ -362,8 +451,8 @@ class PersonalWindow:
             return False
         def worker():
             try:
-                content = PolishClient().polish(json.dumps([{"term": term, "count": count} for term, count in snapshot], ensure_ascii=False),
-                    base_url=settings.polish_base_url, api_key=key, model=settings.polish_model, prompt=SUGGESTION_PROMPT, timeout=25)
+                content = request_polish(PolishClient(), settings, key, json.dumps([{"term": term, "count": count} for term, count in snapshot], ensure_ascii=False),
+                    prompt=SUGGESTION_PROMPT, timeout=25)
                 result = parse_suggestions(content, snapshot)
             except Exception:
                 result = None
@@ -378,9 +467,16 @@ class PersonalWindow:
         if self.flush():
             self.refresh(); self.render_candidates()
 
-    def close(self, *_):
+    def release(self):
         if self.correction_window:
             self.correction_window.close()
-        self.flush(); self.generation += 1; self.busy = False; self.ai_button.set_sensitive(True)
+        self.generation += 1
+        self._set_busy(False)
+        self.store.release_statistics()
+
+    def close(self, *_):
+        if not self.flush():
+            return True
+        self.release()
         self.window.set_visible(False)
         return True

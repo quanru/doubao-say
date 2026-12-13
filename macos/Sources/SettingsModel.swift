@@ -249,7 +249,10 @@ final class SettingsModel: ObservableObject {
             let detail = usingPlan && (error?.count ?? 0) > 12 ? error : nil
             self?.feedback = text.map { L("Polishing test: ", "润色测试：") + $0 } ?? detail ?? L("Polishing failed or exceeded five seconds.", "润色失败或超过五秒。")
         }
-        client.start(text: "周三上线，不对，周四上线。", settings: draft, apiKey: key)
+        var probe = draft
+        probe.polishPromptZH = "Return the supplied test sentence."
+        probe.polishPromptEN = probe.polishPromptZH
+        client.start(text: "周三上线，不对，周四上线。", settings: probe, apiKey: key, personalize: false)
     }
     func clearKey(_ account: String) {
         guard !testing, state.recordingState == .idle else { return }

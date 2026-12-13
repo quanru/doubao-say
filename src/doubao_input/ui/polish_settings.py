@@ -1,4 +1,4 @@
-"""OpenAI-compatible polishing controls embedded in trigger setup."""
+"""OpenAI-compatible polishing controls for the dedicated settings page."""
 from dataclasses import replace
 
 from gi.repository import GLib, Gtk, Pango
@@ -7,6 +7,7 @@ from doubao_input.i18n import tr
 from doubao_input.settings import DEFAULT_POLISH_PROMPT_EN, DEFAULT_POLISH_PROMPT_ZH
 from doubao_input.reasoning import reasoning_policy
 from doubao_input.ui.chatgpt_settings import ChatGPTSettings
+from doubao_input.ui.style import feedback_label, preference_line, setting_hint
 
 
 class PolishSettings(Gtk.Box):
@@ -24,10 +25,11 @@ class PolishSettings(Gtk.Box):
         title = Gtk.Label(label=tr("Voice polishing", "语音润色"), xalign=0, hexpand=True)
         title.add_css_class("title-3")
         self.enabled = Gtk.Switch(active=settings.polish_enabled)
+        title.set_mnemonic_widget(self.enabled)
         header.append(title)
         header.append(self.enabled)
         self.append(header)
-        self.status = Gtk.Label(xalign=0, wrap=True)
+        self.status = feedback_label()
         self.append(self.status)
 
         self.details = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
@@ -37,18 +39,12 @@ class PolishSettings(Gtk.Box):
         self.provider.append("api", tr("API key", "API Key"))
         self.provider.append("chatgpt", tr("ChatGPT plan", "ChatGPT 套餐"))
         self.provider.set_active_id(settings.polish_provider)
-        self.details.append(self._row(tr("Polishing service", "润色服务"), self.provider))
-        self.details.append(Gtk.Label(xalign=0, wrap=True, label=tr(
-            "Polishing sends short text from the active window to the selected service to clarify names and terms.",
-            "润色时会将当前窗口的简短文本发送给所选服务，用于校正人名和术语。")))
+        self.details.append(preference_line(tr("Polishing service", "润色服务"), self.provider))
+        self.details.append(setting_hint(tr(
+            "Previews and polishing send text to this service. After 5 seconds, the original is used.",
+            "预览和润色会将文字发送至所选服务。超过 5 秒保留原文。")))
         self.chatgpt = ChatGPTSettings(settings.polish_chatgpt_model, self._queue_save)
-        self.chatgpt.set_visible(settings.polish_provider == "chatgpt")
         self.details.append(self.chatgpt)
-
-        help_content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
-        help_content.append(Gtk.Label(xalign=0, wrap=True, label=tr(
-            "Turn rough speech into cleaner sentences without changing your meaning. Pauses show a preview; finishing your recording pastes the final text once. If polishing takes longer than 5 seconds, the original text is used.",
-            "把口语整理成更清晰的文字，不改变原意。停顿时只预览，结束录音后一次上屏；超过五秒则自动使用原文。")))
 
         self.base_url = Gtk.Entry(text=settings.polish_base_url, hexpand=True)
         self.model = Gtk.Entry(text=settings.polish_model, hexpand=True)
@@ -58,68 +54,69 @@ class PolishSettings(Gtk.Box):
         self.api_key.set_invisible_char("•")
         self.api_key.set_placeholder_text(tr("Saved — leave blank to keep" if has_key else "Required when enabled",
                                              "已保存，留空则保持不变" if has_key else "启用时必填"))
-        self.api_rows = [self._row("Base URL", self.base_url), self._row("Model", self.model)]
-        for row in self.api_rows:
-            self.details.append(row)
-        self.latency_guidance = Gtk.Label(xalign=0, wrap=True, label=tr(
-            "Choose a small, fast model and turn thinking off, even for Flash/Lite models. Try DeepSeek Flash (deepseek-flash) or Gemini 2.5 Flash-Lite (gemini-2.5-flash-lite) on their official endpoints; thinking-off is requested automatically. Large reasoning models may exceed the 5-second limit and fall back to your original text.",
-            "优先选择小型、低延迟模型，并关闭思考，Flash/Lite 模型也不例外。建议使用 DeepSeek Flash（deepseek-flash）或 Gemini 2.5 Flash-Lite（gemini-2.5-flash-lite）的官方接口，应用会自动请求关闭思考。大型推理模型可能超过五秒上限，导致回退原文。"))
-        self.latency_guidance.add_css_class("dim-label")
+        self.api_rows = []
+        fields = Gtk.SizeGroup(mode=Gtk.SizeGroupMode.HORIZONTAL)
+        for label, entry in ((tr("Base URL", "接口地址"), self.base_url),
+                             (tr("Model", "模型"), self.model), ("API Key", self.api_key)):
+            line = preference_line(label, entry)
+            line.get_first_child().set_hexpand(False)
+            fields.add_widget(line.get_first_child())
+            self.api_rows.append(line)
+            self.details.append(line)
+        key_notice = setting_hint(tr(
+            "Only you can read the local key file. Diagnostics exclude it.",
+            "密钥仅当前用户可读，不写入诊断报告。"))
+        self.api_rows.append(key_notice)
+        self.details.append(key_notice)
+        self.test_button = Gtk.Button(label=tr("Test endpoint", "测试接口"))
+        self.test_button.connect("clicked", self._test_clicked)
+        self.test_button.get_child().set_wrap(True)
+        self.details.append(self.test_button)
+        self.test_status = Gtk.Label(xalign=0, wrap=True, selectable=True, visible=False)
+        self.test_status.add_css_class("accent")
+        self.details.append(self.test_status)
+
+        help_content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8, margin_top=8)
+        help_content.append(setting_hint(tr(
+            "Pause to preview. Finish recording to insert the result once.",
+            "停顿时预览，录音结束后一次输入。")))
+        self.latency_guidance = setting_hint(tr(
+            "Use a small, fast model with thinking off, such as DeepSeek Flash or Gemini 2.5 Flash-Lite. Large reasoning models may exceed 5 seconds and fall back to the original.",
+            "建议关闭思考，选用 DeepSeek Flash 或 Gemini 2.5 Flash-Lite 等轻量模型。推理模型可能超过 5 秒，届时保留原文。"))
         help_content.append(self.latency_guidance)
-        self.reasoning_notice = Gtk.Label(xalign=0, wrap=True)
-        self.reasoning_notice.add_css_class("dim-label")
+        self.reasoning_notice = setting_hint("")
         help_content.append(self.reasoning_notice)
         self.base_url.connect("changed", self._update_reasoning_notice)
         self.model.connect("changed", self._update_reasoning_notice)
         self._update_reasoning_notice()
-        key_row = self._row("API Key", self.api_key)
-        self.api_rows.append(key_row)
-        self.details.append(key_row)
-        help_content.append(Gtk.Label(xalign=0, wrap=True, label=tr(
-            "The API key is stored separately with owner-only permissions and excluded from diagnostics.",
-            "API Key 使用仅限当前用户读取的独立文件保存，不会出现在诊断信息中。")))
-
-        prompts = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
-        self.prompt_zh = Gtk.TextView(wrap_mode=Gtk.WrapMode.WORD_CHAR)
-        self.prompt_zh.get_buffer().set_text(settings.polish_prompt_zh)
-        prompt_zh_scroll = Gtk.ScrolledWindow(min_content_height=130)
-        prompt_zh_scroll.set_child(self.prompt_zh)
-        prompts.append(Gtk.Label(xalign=0, label=tr(
-            "Chinese polishing prompt", "中文润色提示词")))
-        prompts.append(prompt_zh_scroll)
-        self.prompt_en = Gtk.TextView(wrap_mode=Gtk.WrapMode.WORD_CHAR)
-        self.prompt_en.get_buffer().set_text(settings.polish_prompt_en)
-        prompt_en_scroll = Gtk.ScrolledWindow(min_content_height=130)
-        prompt_en_scroll.set_child(self.prompt_en)
-        prompts.append(Gtk.Label(xalign=0, label=tr(
-            "English polishing prompt", "英文润色提示词")))
-        prompts.append(prompt_en_scroll)
-        prompts.append(Gtk.Label(xalign=0, wrap=True, label=tr(
-            "Doubao Say selects a prompt from the dominant language of each transcript.",
-            "豆包说会根据每次转写的主要语言自动选择提示词。")))
-        actions = Gtk.Box(spacing=8, homogeneous=True)
-        self.test_button = Gtk.Button(label=tr("Test endpoint", "测试接口"))
-        self.test_button.connect("clicked", self._test_clicked)
-        for widget in (self.test_button,):
-            widget.get_child().set_wrap(True)
-            widget.get_child().set_wrap_mode(Pango.WrapMode.WORD_CHAR)
-            actions.append(widget)
-        self.details.append(actions)
-        self.test_status = Gtk.Label(xalign=0, wrap=True, selectable=True)
-        self.test_status.add_css_class("accent")
-        self.test_status.set_visible(False)
-        self.details.append(self.test_status)
-        help_expander = Gtk.Expander(label=tr("How polishing works and model tips", "润色说明与模型建议"))
+        help_expander = Gtk.Expander(label=tr("Model tips", "模型建议"))
         help_expander.set_child(help_content)
         self.details.append(help_expander)
+
+        self.context = Gtk.Switch(active=settings.screen_context_enabled)
+        self.details.append(preference_line(tr("Use window text for spelling", "参考窗口文字"), self.context))
+        self.details.append(setting_hint(tr(
+            "When on, previews and polishing include up to 300 relevant characters from the recording window.",
+            "开启后，预览和润色会附带录音窗口中的相关文字，最多 300 字。")))
+        self.context.connect("notify::active", self._queue_save)
+
+        prompts = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8, margin_top=8)
+        self.prompt_zh = self._prompt_editor(prompts, tr("Chinese", "中文"), settings.polish_prompt_zh)
+        self.prompt_en = self._prompt_editor(prompts, tr("English", "英文"), settings.polish_prompt_en)
+        prompts.append(setting_hint(tr("Selected by the main language of the transcript.",
+                                       "按听写的主要语言自动选择。")))
         restore = Gtk.Button(label=tr("Restore default prompts", "恢复默认提示词"))
         restore.connect("clicked", self._restore_prompts)
         restore.get_child().set_wrap(True)
         restore.get_child().set_wrap_mode(Pango.WrapMode.WORD_CHAR)
         prompts.append(restore)
-        advanced_prompts = Gtk.Expander(label=tr("Prompt settings", "提示词设置"))
+        advanced_prompts = Gtk.Expander(label=tr("Prompt settings", "提示词"))
         advanced_prompts.set_child(prompts)
         self.details.append(advanced_prompts)
+
+        # Terminal Enter rules remain available even with polishing off.
+        self.append(Gtk.Separator())
+        self._add_rules(settings)
         self.details.set_visible(settings.polish_enabled)
         self.enabled.connect("notify::active", self._toggled)
         self.base_url.connect("changed", self._queue_save)
@@ -146,11 +143,40 @@ class PolishSettings(Gtk.Box):
             return self.chatgpt.ready()
         return bool(self._has_key or self.api_key.get_text().strip())
 
-    def _row(self, title, widget):
-        row = Gtk.Box(spacing=12)
-        row.append(Gtk.Label(label=title, xalign=0, hexpand=True, wrap=True))
-        row.append(widget)
-        return row
+    @staticmethod
+    def _prompt_editor(parent, title, value):
+        editor = Gtk.TextView(wrap_mode=Gtk.WrapMode.WORD_CHAR)
+        editor.get_buffer().set_text(value)
+        label = Gtk.Label(xalign=0, label=title)
+        label.set_mnemonic_widget(editor)
+        parent.append(label)
+        scroll = Gtk.ScrolledWindow(min_content_height=130)
+        scroll.set_child(editor)
+        parent.append(scroll)
+        return editor
+
+    def _add_rules(self, settings):
+        self.rules_enabled = Gtk.Switch(active=settings.app_rules_enabled, valign=Gtk.Align.CENTER)
+        self.rules_enabled.connect("notify::active", self._queue_save)
+        self.rules = Gtk.TextView(wrap_mode=Gtk.WrapMode.WORD_CHAR, monospace=True)
+        self.rules.get_buffer().set_text(settings.app_rules)
+        self.rules.get_buffer().connect("changed", self._queue_save)
+        section = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8, margin_top=8)
+        example = setting_hint(tr(
+            "One window class per line, e.g. code=code|PyTorch,SwiftUI",
+            "每行一个窗口类名，例如 code=code|PyTorch,SwiftUI"))
+        example.set_mnemonic_widget(self.rules)
+        section.append(example)
+        scroll = Gtk.ScrolledWindow(min_content_height=120)
+        scroll.set_child(self.rules)
+        section.append(scroll)
+        section.append(setting_hint(tr(
+            "Styles and terms apply to polishing. Use code, chat, mail, markdown, default or terminal. Terminal also skips automatic Enter.",
+            "润色风格可选 code、chat、mail、markdown、default 或 terminal。terminal 还会跳过输入后的自动回车。")))
+        self.append(preference_line(tr("Per-app rules", "应用规则"), self.rules_enabled))
+        expander = Gtk.Expander(label=tr("Edit application rules", "编辑规则"))
+        expander.set_child(section)
+        self.append(expander)
 
     def _update_reasoning_notice(self, *_):
         try:
@@ -166,7 +192,11 @@ class PolishSettings(Gtk.Box):
         en_buffer = self.prompt_en.get_buffer()
         prompt_en = en_buffer.get_text(en_buffer.get_start_iter(),
                                        en_buffer.get_end_iter(), True)
-        settings = replace(self._settings, polish_enabled=self.enabled.get_active(),
+        rules = self.rules.get_buffer()
+        settings = replace(self._settings, screen_context_enabled=self.context.get_active(),
+            app_rules_enabled=self.rules_enabled.get_active(),
+            app_rules=rules.get_text(rules.get_start_iter(), rules.get_end_iter(), True),
+            polish_enabled=self.enabled.get_active(),
             polish_provider=self.provider.get_active_id(), polish_chatgpt_model=self.chatgpt.model,
             polish_base_url=self.base_url.get_text().strip(),
             polish_model=self.model.get_text().strip(),
@@ -188,8 +218,8 @@ class PolishSettings(Gtk.Box):
         enabled = self.enabled.get_active()
         self.details.set_visible(enabled)
         if enabled and not self._ready():
-            self.status.set_text(tr("Connect the selected service and choose a model to enable polishing.",
-                                    "请连接已选服务并选择模型，以启用润色。"))
+            self.status.set_text(tr("Connect a service and choose a model.",
+                                    "请连接服务并选择模型。"))
             return
         if self._save_now():
             self.status.set_text(tr("Voice polishing enabled." if enabled else "Voice polishing disabled.",
@@ -219,8 +249,8 @@ class PolishSettings(Gtk.Box):
         if self._changing:
             return True
         if self.enabled.get_active() and not self._ready():
-            self.status.set_text(tr("Connect the selected service and choose a model to enable polishing.",
-                                    "请连接已选服务并选择模型，以启用润色。"))
+            self.status.set_text(tr("Connect a service and choose a model.",
+                                    "请连接服务并选择模型。"))
             return False
         try:
             settings, key = self._values()
@@ -246,7 +276,7 @@ class PolishSettings(Gtk.Box):
         if self._save_source:
             GLib.source_remove(self._save_source)
             self._save_source = 0
-        # Unmapping can happen when the trigger page is left, not only when
+        # Unmapping can happen when the polishing page is left, not only when
         # the settings are dirty. Do not write the constructor-time snapshot
         # over newer application settings just because this widget disappeared.
         saved = not self._dirty or self._save_now()

@@ -29,10 +29,6 @@ class StreamResponse(Response):
 
 
 class PolishTest(TestCase):
-    def setUp(self):
-        self.screen_context = self.enterContext(
-            patch("doubao_input.polish.read_screen_context", return_value=("", "")))
-
     def test_screen_context_ranks_and_bounds_references(self):
         from doubao_input.screen_context import select_context
         candidates = {"旧消息归档": 0, "评审负责人：沈栩宁": 0, "11:30": 3}
@@ -49,9 +45,9 @@ class PolishTest(TestCase):
         import shutil
         if shutil.which("uconv"):
             candidates = {"其他草稿": 3, "窝抡狗": 0}
-            self.assertEqual(select_context("涡轮狗。", candidates, include_spelling=True), ("", "窝抡狗。"))
+            self.assertEqual(select_context("涡轮狗。", candidates), "窝抡狗")
             candidates["涡轮狗"] = 0
-            self.assertEqual(select_context("涡轮狗。", candidates, include_spelling=True)[1], "")
+            self.assertEqual(select_context("涡轮狗。", candidates).splitlines()[0], "涡轮狗")
 
     def test_fuzzy_pinyin_offers_context_without_forcing_an_edit(self):
         from doubao_input.screen_context import select_context
@@ -61,14 +57,16 @@ class PolishTest(TestCase):
         for heard, term in [("摘花", "栽花"), ("初步", "粗布"), ("诗人", "私人"),
                             ("当号", "单号"), ("成列", "陈列"), ("京牌", "金牌")]:
             with self.subTest(heard=heard):
-                self.assertEqual(select_context(heard, {term: 0}, include_spelling=True), (term, ""))
+                self.assertEqual(select_context(heard, {term: 0}), term)
 
     def test_manager_sends_screen_text_as_reference_data(self):
-        self.screen_context.return_value = ("项目成员：沈栩宁", "")
+        from doubao_input.app_policy import AppPolicy
         client = Mock()
         client.polish.return_value = "请联系沈栩宁。"
         manager = PolishManager(lambda callback: callback(), client)
         self.addCleanup(manager.close)
+        manager.context.session = Mock()
+        manager.context.session.references.return_value = (AppPolicy(), "项目成员：沈栩宁")
         done = Event()
         manager.start("请联系沈许宁", Settings(), "key", lambda *_: done.set())
         self.assertTrue(done.wait(1))

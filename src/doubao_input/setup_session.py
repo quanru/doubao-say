@@ -90,8 +90,8 @@ class SetupSession:
     def check_microphone(self):
         self.dismiss()
         self.microphone_ok = False
-        self._changed()
         self.mode = SetupMode.MICROPHONE
+        self._changed()
         cancelled = self._audio_cancelled = threading.Event()
         peak = 0.0
         received = False
@@ -120,6 +120,7 @@ class SetupSession:
             cancelled.set()
             self.audio.stop()
             self.mode = SetupMode.IDLE
+            self._changed()
             self.feedback(tr("Cannot open the microphone. Check your input device and permissions.",
                              "无法打开麦克风，请检查输入设备和权限。"))
             self.overlay.set_text(tr("Microphone unavailable", "麦克风不可用"))
@@ -133,7 +134,7 @@ class SetupSession:
             with lock:
                 self.microphone_ok = received and peak > 0.003
             self._changed()
-            message = tr("Microphone is working. Continue to the trigger key step.", "麦克风工作正常，请继续设置快捷键。")
+            message = tr("Microphone is working. Continue to Shortcut.", "麦克风正常，下一步设置快捷键。")
             if not self.microphone_ok:
                 message = tr("No audible input. Unmute or select the correct microphone and retry.",
                              "未检测到有效声音，请取消静音或选择正确的麦克风后重试。")

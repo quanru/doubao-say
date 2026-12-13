@@ -88,7 +88,7 @@ def main():
         assert control._asr_test_button.get_sensitive()
         capture("onboarding-saved-provider")
 
-        app._show_settings()
+        app._show_settings("recognition")
         window = app._settings_window
         window.window.set_default_size(660, 980)
         cleanup.callback(window.window.destroy)

@@ -12,13 +12,15 @@ enum OverlayAppearance {
     static let background = Color(red: 26 / 255, green: 27 / 255, blue: 38 / 255)
     static let muted = Color(red: 65 / 255, green: 72 / 255, blue: 104 / 255)
     static let red = Color(red: 247 / 255, green: 118 / 255, blue: 142 / 255)
+    static let green = Color(red: 158 / 255, green: 206 / 255, blue: 106 / 255)
     static let yellow = Color(red: 224 / 255, green: 175 / 255, blue: 104 / 255)
     static func border(for state: RecordingState) -> Color {
         switch state {
-        case .starting: return red
+        case .starting: return yellow
         case .recording: return accent
         case .stopping: return yellow
-        case .idle, .polishing: return muted
+        case .idle: return muted
+        case .polishing: return accent
         }
     }
 }
@@ -28,52 +30,79 @@ struct OverlayView: View {
     private var settings: MacSettings { SettingsStore.shared.value }
     private var reduced: Bool { settings.reducedMotion || NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
     private var polishing: Bool { appState.recordingState == .polishing }
+    private var border: Color {
+        if appState.inputSent { return OverlayAppearance.green }
+        if appState.errorMessage != nil { return OverlayAppearance.red }
+        return OverlayAppearance.border(for: appState.recordingState)
+    }
     var body: some View {
-        TimelineView(.periodic(from: .now, by: 0.1)) { timeline in
-            VStack(spacing: 1) {
-                if polishing {
-                    HStack(spacing: 8) {
-                        Text(L("Polishing…", "润色中")).lineLimit(1)
-                        ForEach(0..<3) { index in
-                            Text(index == 1 ? "✧" : "✦")
-                                .opacity(starOpacity(index, at: timeline.date))
-                                .accessibilityHidden(true)
-                        }
-                    }
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundColor(OverlayAppearance.accent)
-                    .frame(width: OverlayAppearance.canvasWidth, height: OverlayAppearance.canvasHeight, alignment: .center)
-                } else {
+        ZStack {
+            if appState.inputSent {
+                Label(L("Input sent", "已发送输入操作"), systemImage: "checkmark.circle.fill")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundColor(OverlayAppearance.foreground)
+            } else if polishing {
+                TimelineView(.periodic(from: .now, by: 0.1)) { timeline in
+                    polishingContent(at: timeline.date)
+                }
+            } else if appState.recordingState == .idle {
+                VStack(spacing: 5) {
+                    centeredText(statusText, color: appState.errorMessage != nil ? OverlayAppearance.red : OverlayAppearance.foreground)
+                    if appState.transcriptionText.isEmpty, let error = appState.errorMessage {
+                        Text(error).lineLimit(3).multilineTextAlignment(.center)
+                            .font(.system(size: 12)).foregroundColor(OverlayAppearance.foreground)
+                    } else { transcript }
+                }
+            } else {
+                VStack(spacing: 1) {
                     ListeningWaveform(rms: appState.rms, style: settings.waveformStyle, reducedMotion: reduced)
                         .frame(width: OverlayAppearance.canvasWidth, height: OverlayAppearance.canvasHeight)
                         .overlay(alignment: .topTrailing) {
                             if !appState.updateVersion.isEmpty {
-                                Circle().fill(Color(red: 197 / 255, green: 59 / 255, blue: 83 / 255))
+                                Circle().fill(OverlayAppearance.red)
                                     .frame(width: 8, height: 8).padding(4)
                                     .accessibilityLabel(L("Update available", "有新版本"))
                             }
                         }
                         .accessibilityHidden(true)
                     centeredText(statusText, color: OverlayAppearance.foreground)
-                        .help(appState.errorMessage ?? statusText)
-                }
-                centeredText(appState.transcriptionText.isEmpty ? (appState.errorMessage ?? "") : String(appState.transcriptionText.suffix(600)),
-                             color: appState.errorMessage == nil ? OverlayAppearance.foreground : OverlayAppearance.red)
-                if polishing, let started = appState.polishStartedAt, timeline.date.timeIntervalSince(started) >= 3 {
-                    Text(L("Press shortcut again to use original", "再次按快捷键使用原文"))
-                        .font(.system(size: 10)).foregroundColor(OverlayAppearance.foreground.opacity(0.7))
-                        .lineLimit(1).frame(width: OverlayAppearance.canvasWidth, height: 17, alignment: .center)
-                        .padding(.top, 6)
+                    transcript
                 }
             }
-            .padding(.horizontal, 16).padding(.top, 6).padding(.bottom, 5)
-            .frame(width: OverlayAppearance.width, height: OverlayAppearance.height, alignment: .top)
-            .background(RoundedRectangle(cornerRadius: 12).fill(OverlayAppearance.background.opacity(0.85)))
-            .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(OverlayAppearance.border(for: appState.recordingState), lineWidth: 1))
+        }
+        .padding(.horizontal, 16)
+        .frame(width: OverlayAppearance.width, height: OverlayAppearance.height)
+        .background(RoundedRectangle(cornerRadius: 12).fill(OverlayAppearance.background.opacity(0.95)))
+        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(border, lineWidth: 1))
+    }
+    private var transcript: some View {
+        Text(String(appState.transcriptionText.suffix(600)))
+            .font(.system(size: 13)).foregroundColor(OverlayAppearance.foreground)
+            .lineLimit(1).truncationMode(.head)
+            .frame(width: OverlayAppearance.canvasWidth, height: 18)
+    }
+    private func polishingContent(at now: Date) -> some View {
+        VStack(spacing: 4) {
+            HStack(spacing: 8) {
+                Text(L("Polishing…", "润色中")).lineLimit(1)
+                ForEach(0..<3) { index in
+                    Text(index == 1 ? "✧" : "✦")
+                        .opacity(starOpacity(index, at: now))
+                        .accessibilityHidden(true)
+                }
+            }
+            .font(.system(size: 12, weight: .semibold))
+            .foregroundColor(OverlayAppearance.accent)
+            transcript
+            if let started = appState.polishStartedAt, now.timeIntervalSince(started) >= 3 {
+                Text(L("Press shortcut again to use original", "再次按快捷键使用原文"))
+                    .font(.system(size: 12)).foregroundColor(OverlayAppearance.foreground.opacity(0.88))
+                    .lineLimit(1)
+            }
         }
     }
     private func centeredText(_ text: String, color: Color) -> some View {
-        Text(text).font(.system(size: 12, weight: .medium)).foregroundColor(color)
+        Text(text).font(.system(size: 12, weight: .semibold)).foregroundColor(color)
             .lineLimit(1).truncationMode(.head).multilineTextAlignment(.center)
             .frame(width: OverlayAppearance.canvasWidth, height: 17, alignment: .center)
             .help(text)
