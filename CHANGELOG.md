@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.11.0
+
+- On Linux, Automatic input delivers text to the focused input field and keeps it on the clipboard if focus changes. You can also keep a clipboard copy after dictation or keep the microphone ready between recordings.
+- Linux and macOS have a four-step setup flow, reorganized preferences and clearer feedback during dictation and delivery.
+- Optional window context helps polishing preserve names and technical terms, including Mandarin words with similar pronunciations. Speech evaluation has been removed.
+- On Linux, Fcitx5 hotwords can help recognition and spelling when enabled. Polishing preserves the original dictation when an edit appears to answer a question instead of transcribing it.
+
 ## 1.10.0
 
 - On Linux with the evdev keyboard backend, press any keyboard key during dictation to finish recording and insert the transcript. Esc cancels. The finishing key also reaches the focused application, so Enter can submit a form.
