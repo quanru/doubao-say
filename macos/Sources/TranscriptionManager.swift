@@ -108,7 +108,7 @@ final class TranscriptionManager {
         if !primed { latency = InputLatency() }
         rawText = ""; speaking = false; finalGate = FinalResultGate()
         state.transcriptionText = ""; state.errorMessage = nil; state.overlayStatus = ""
-        let polishKey = settings.polishEnabled && !testMode ? PolishPolicy.credential(settings: settings, apiKey: SecretStore.load("polish-api-key")) : ""
+        let polishKey = settings.polishEnabled && !testMode ? PolishPolicy.credential(settings: settings, apiKey: settings.polishKeyAccount.flatMap(SecretStore.load)) : ""
         polishAvailable = !polishKey.isEmpty
         polisher.begin(settings: settings, key: polishKey)
         setState(.starting); overlay.showOverlay()

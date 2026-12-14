@@ -1,5 +1,6 @@
 """Portable, versioned user preferences (no authentication data)."""
 from dataclasses import asdict, dataclass, fields, replace
+import ipaddress
 import json
 import os
 from pathlib import Path
@@ -219,6 +220,31 @@ def trigger_shortcut_display(key, modifiers=()):
     return "  +  ".join(trigger_key_symbol(code) for code in codes)
 
 
+def polish_origin(value):
+    """Canonical origin shared by settings, credential lookup and outgoing requests."""
+    invalid = tr("Invalid polishing endpoint", "无效的润色接口地址")
+    if not isinstance(value, str) or len(value) > 2048 or any(c.isspace() or ord(c) < 32 or c == "\\" for c in value):
+        raise ValueError(invalid)
+    parts = urlsplit(value)
+    host = parts.hostname
+    if (parts.scheme not in ("https", "http") or not host or parts.username is not None
+            or parts.password is not None or parts.query or parts.fragment or "%" in parts.netloc):
+        raise ValueError(invalid)
+    authority = f"[{host}]" if ":" in host else host
+    port = parts.port
+    if parts.netloc.lower() != authority + (f":{port}" if port is not None else "") or port == 0:
+        raise ValueError(invalid)
+    if parts.scheme == "http" and host != "localhost":
+        try:
+            loopback = ipaddress.ip_address(host).is_loopback
+        except ValueError:
+            loopback = False
+        if not loopback:
+            raise ValueError(tr("Remote polishing endpoints require HTTPS.", "远程润色接口必须使用 HTTPS。"))
+    default_port = 443 if parts.scheme == "https" else 80
+    return f"{parts.scheme}://{authority}:{port or default_port}"
+
+
 def config_dir():
     return Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config"))
 
@@ -320,13 +346,7 @@ class Settings:
         if (not isinstance(self.polish_chatgpt_model, str) or len(self.polish_chatgpt_model) > 256
                 or any(c in self.polish_chatgpt_model for c in "\n\r\x00")):
             raise ValueError(tr("Invalid ChatGPT model", "无效的 ChatGPT 模型"))
-        try:
-            endpoint = urlsplit(self.polish_base_url)
-        except (TypeError, ValueError) as exc:
-            raise ValueError(tr("Invalid polishing endpoint", "无效的润色接口地址")) from exc
-        if (endpoint.scheme not in ("http", "https") or not endpoint.netloc
-                or endpoint.username or endpoint.password or len(self.polish_base_url) > 2048):
-            raise ValueError(tr("Invalid polishing endpoint", "无效的润色接口地址"))
+        polish_origin(self.polish_base_url)
         if (not isinstance(self.polish_model, str) or not self.polish_model.strip()
                 or len(self.polish_model) > 256 or any(c in self.polish_model for c in "\n\r\x00")):
             raise ValueError(tr("Invalid polishing model", "无效的润色模型"))
@@ -433,6 +453,17 @@ class Settings:
                 preferred_trigger(values["doubao_key"], values["doubao_modifiers"])
             except ValueError:
                 values.update(doubao_key=39, doubao_modifiers=(29,))
+        # Preserve unrelated preferences when upgrading a previously accepted HTTP URL.
+        base = values.get("polish_base_url")
+        if isinstance(base, str) and base.lower().startswith("http://"):
+            try:
+                polish_origin(base)
+            except ValueError:
+                secure = "https://" + base[7:]
+                polish_origin(secure)
+                values["polish_base_url"] = secure
+                if values.get("polish_provider", "api") == "api":
+                    values["polish_enabled"] = False
         data = cls(**values)
         data.validate()
         return data

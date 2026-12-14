@@ -381,7 +381,8 @@ class VoiceMixin:
         # a delayed polish save cannot revert the trigger key or other options.
         settings = merge_polishing(self.settings, settings)
         settings.validate()
-        previous_key = ApiKeyStore.load()
+        base_url = settings.polish_base_url
+        previous_key = ApiKeyStore.load(base_url)
         effective_key = api_key or previous_key
         if settings.polish_provider == "chatgpt":
             from doubao_input.chatgpt import chatgpt_client
@@ -392,14 +393,14 @@ class VoiceMixin:
             raise ValueError(tr("Enter an API key before enabling polishing.",
                                 "开启润色前请填写 API Key。"))
         if api_key:
-            ApiKeyStore.save(api_key)
+            ApiKeyStore.save(api_key, base_url)
         try:
             self.apply_settings(settings)
         except Exception:
-            if previous_key:
-                ApiKeyStore.save(previous_key)
+            if api_key and previous_key:
+                ApiKeyStore.save(previous_key, base_url)
             elif api_key:
-                ApiKeyStore.clear()
+                ApiKeyStore.clear(base_url)
             raise
 
 

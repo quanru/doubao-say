@@ -118,6 +118,13 @@ final class ParityTests: XCTestCase {
         XCTAssertTrue(PolishPolicy.reasoning(baseURL: "https://example.invalid/v1", model: "unknown").isEmpty)
         XCTAssertNil(PolishPolicy.endpoint("https://user:secret@example.invalid/v1"))
         XCTAssertNil(PolishPolicy.endpoint("file:///tmp/endpoint"))
+        XCTAssertNil(PolishPolicy.endpoint("http://example.invalid/v1"))
+        XCTAssertNotNil(PolishPolicy.endpoint("http://127.0.0.1:8080/v1"))
+        XCTAssertNotNil(PolishPolicy.endpoint("http://[::1]:8080/v1"))
+        XCTAssertEqual(MacSettings.polishOrigin("https://EXAMPLE.invalid:443/v1"),
+                       MacSettings.polishOrigin("https://example.invalid/other"))
+        XCTAssertNotEqual(MacSettings.polishOrigin("https://example.invalid/v1"),
+                          MacSettings.polishOrigin("https://example.invalid:8443/v1"))
         XCTAssertEqual(PolishPolicy.endpoint("https://example.invalid/v1/")?.absoluteString, "https://example.invalid/v1/chat/completions")
     }
     func testStreamHandlesFragmentedUnicodeAndUsageOnlyEvents() throws {

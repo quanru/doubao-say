@@ -9,6 +9,12 @@ final class SettingsModel: ObservableObject {
             guard !suppressAutosave, draft != oldValue else { return }
             if oldValue.aiocEnabled && !draft.aiocEnabled { stopRadio?() }
             if draft.microphoneID != oldValue.microphoneID { state.microphoneChecked = false; state.voiceChecked = false }
+            if draft.polishKeyAccount != oldValue.polishKeyAccount {
+                suppressAutosave = true
+                polishKey = ""; savedPolishKey = ""
+                polishKeySaved = draft.polishKeyAccount.flatMap(SecretStore.load) != nil
+                suppressAutosave = false
+            }
             if draft.provider != oldValue.provider {
                 state.voiceChecked = false
                 suppressAutosave = true
@@ -137,7 +143,7 @@ final class SettingsModel: ObservableObject {
         refreshMicrophones()
         doubaoSessionSaved = ASRParamsStore.hasSavedParams
         asrKeySaved = draft.provider == .doubao ? doubaoSessionSaved : SecretStore.load(draft.provider.rawValue + "-api-key") != nil
-        polishKeySaved = SecretStore.load("polish-api-key") != nil
+        polishKeySaved = draft.polishKeyAccount.flatMap(SecretStore.load) != nil
         recognitionKey = ""; polishKey = ""; savedRecognitionKey = ""; savedPolishKey = ""
     }
     @discardableResult func save() -> Bool {
@@ -239,7 +245,7 @@ final class SettingsModel: ObservableObject {
         guard saveIfNeeded() else { return }
         guard !testing else { return }
         do { try draft.validate() } catch { feedback = L("Check the endpoint, model and prompts.", "请检查接口、模型和提示词。"); return }
-        let key = PolishPolicy.credential(settings: draft, apiKey: polishKey.isEmpty ? SecretStore.load("polish-api-key") : polishKey)
+        let key = PolishPolicy.credential(settings: draft, apiKey: polishKey.isEmpty ? draft.polishKeyAccount.flatMap(SecretStore.load) : polishKey)
         guard !key.isEmpty else { feedback = L("Add a polishing API key first.", "请先填写润色 API Key。"); return }
         testing = true; feedback = L("Testing with synthetic text…", "正在用合成文字测试…")
         let usingPlan = draft.polishProvider == "chatgpt"
@@ -258,7 +264,7 @@ final class SettingsModel: ObservableObject {
         guard !testing, state.recordingState == .idle else { return }
         do {
             try SecretStore.clear(account)
-            if account == "polish-api-key" { savedPolishKey = ""; polishKey = ""; polishKeySaved = false }
+            if account == draft.polishKeyAccount { savedPolishKey = ""; polishKey = ""; polishKeySaved = false }
             else {
                 savedRecognitionKey = ""; recognitionKey = ""; asrKeySaved = false
                 if account == SettingsStore.shared.value.provider.rawValue + "-api-key" { state.loginStatus = .notLoggedIn }

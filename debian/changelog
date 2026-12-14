@@ -1,3 +1,10 @@
+doubao-say (1.11.0-1) noble; urgency=medium
+
+  * Add focus-aware automatic input and optional Fcitx5 hotwords.
+  * Streamline setup and preferences and improve dictation feedback.
+
+ -- quanru <quanruzhuoxiu@gmail.com>  Mon, 14 Dec 2026 08:48:31 +0800
+
 doubao-say (1.10.0-1) noble; urgency=medium
 
   * Finish active evdev dictation on any non-Escape key press.

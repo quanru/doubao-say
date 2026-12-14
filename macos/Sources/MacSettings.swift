@@ -1,4 +1,5 @@
 import Foundation
+import Darwin
 
 enum RecognitionProvider: String, Codable, CaseIterable {
     case doubao, volcengine, deepgram
@@ -71,6 +72,35 @@ struct MacSettings: Codable, Equatable {
     var dialCounterclockwise = Shortcut(keyCode: 126, modifiers: 0)
     var dialPress = Shortcut(keyCode: 51, modifiers: 4)
 
+    /// Keychain accounts are distinct for each scheme, host and effective port.
+    var polishKeyAccount: String? {
+        Self.polishOrigin(polishBaseURL).map { "polish-api-key:" + $0 }
+    }
+
+    static func polishOrigin(_ base: String) -> String? {
+        guard base.count <= 2048, !base.contains(where: { $0.isWhitespace || $0.isNewline || $0 == "\\" }),
+              let parts = URLComponents(string: base), let scheme = parts.scheme?.lowercased(),
+              ["http", "https"].contains(scheme), let rawHost = parts.percentEncodedHost?.lowercased(),
+              !rawHost.isEmpty, !rawHost.contains("%"), parts.user == nil, parts.password == nil,
+              parts.query == nil, parts.fragment == nil, parts.url != nil else { return nil }
+        let host = rawHost.trimmingCharacters(in: CharacterSet(charactersIn: "[]"))
+        let authority = host.contains(":") ? "[" + host + "]" : host
+        let port = parts.port ?? (scheme == "https" ? 443 : 80)
+        guard (1...65535).contains(port),
+              let start = base.range(of: "://"),
+              base[start.upperBound...].prefix(while: { $0 != "/" }).lowercased()
+                == authority + (parts.port.map { ":" + String($0) } ?? "") else { return nil }
+        if scheme == "http" && host != "localhost" {
+            var v4 = in_addr(), v6 = in6_addr()
+            let localV4 = inet_pton(AF_INET, host, &v4) == 1 && UInt32(bigEndian: v4.s_addr) >> 24 == 127
+            let localV6 = inet_pton(AF_INET6, host, &v6) == 1 && withUnsafeBytes(of: v6) { bytes in
+                bytes.dropLast().allSatisfy { $0 == 0 } && bytes.last == 1
+            }
+            guard localV4 || localV6 else { return nil }
+        }
+        return scheme + "://" + authority + ":" + String(port)
+    }
+
     func validate() throws {
         guard aiocDeviceID.count <= 256, !aiocDeviceID.contains(where: { $0.isNewline || $0 == "\0" }),
               aiocThreshold.isFinite, (0.001...0.2).contains(aiocThreshold) else { throw SettingsError.invalid }
@@ -80,8 +110,7 @@ struct MacSettings: Codable, Equatable {
               (200...1500).contains(holdMilliseconds), (150...600).contains(doubleMilliseconds),
               ["auto", "clipboard", "direct"].contains(inputMethod), ["bars", "waves", "ripples", "basketball"].contains(waveformStyle),
               microphoneID.count <= 256, !microphoneID.contains("\0"),
-              let url = URLComponents(string: polishBaseURL), ["http", "https"].contains(url.scheme ?? ""),
-              !(url.host ?? "").isEmpty, url.user == nil, url.password == nil, url.query == nil, url.fragment == nil, polishBaseURL.count <= 2048,
+              polishKeyAccount != nil,
               !polishModel.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, polishModel.count <= 256,
               !polishModel.contains(where: { $0.isNewline || $0 == "\0" }),
               [polishPromptZH, polishPromptEN].allSatisfy({ !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && $0.count <= 8000 && !$0.contains("\0") }) else { throw SettingsError.invalid }
@@ -104,6 +133,11 @@ final class SettingsStore {
            let defaultData = try? JSONEncoder().encode(MacSettings()),
            var merged = try? JSONSerialization.jsonObject(with: defaultData) as? [String: Any] {
             merged.merge(PolishDefaults.migrate(existing)) { _, old in old }
+            if let base = merged["polishBaseURL"] as? String, base.lowercased().hasPrefix("http://"),
+               MacSettings.polishOrigin(base) == nil {
+                merged["polishBaseURL"] = "https://" + String(base.dropFirst(7))
+                if merged["polishProvider"] as? String == "api" { merged["polishEnabled"] = false }
+            }
             if let mergedData = try? JSONSerialization.data(withJSONObject: merged),
                let saved = try? JSONDecoder().decode(MacSettings.self, from: mergedData),
                (try? saved.validate()) != nil { value = saved; return }
