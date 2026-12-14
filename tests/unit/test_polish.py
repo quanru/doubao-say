@@ -143,6 +143,31 @@ class PolishTest(TestCase):
                         self.assertEqual(result, "polished")
                         self.assertEqual(seen, ["polished"] if streaming else [])
 
+    def test_polish_origin_policy_and_saved_key_scope(self):
+        from doubao_input.settings import polish_origin
+        for endpoint in ("http://localhost:8000/v1", "http://127.0.0.1/v1", "http://[::1]/v1"):
+            self.assertTrue(chat_completions_url(endpoint).endswith("/chat/completions"))
+        with self.assertRaises(ValueError):
+            chat_completions_url("http://example.test/v1")
+        with tempfile.TemporaryDirectory() as root, patch.dict(os.environ, {"XDG_CONFIG_HOME": root}):
+            base = "https://example.test/v1"
+            path = ApiKeyStore.path(base)
+            path.parent.mkdir(parents=True)
+            (path.parent / "polish_api_key").write_text("legacy")
+            self.assertFalse(ApiKeyStore.load(base))
+            (path.parent / "settings.json").write_text(json.dumps({
+                "polish_base_url": "http://example.test/v1", "polish_enabled": True,
+                "microphone": "synthetic-mic"}))
+            upgraded = Settings.load()
+            self.assertFalse(upgraded.polish_enabled)
+            self.assertEqual(upgraded.polish_base_url, base)
+            self.assertEqual(upgraded.microphone, "synthetic-mic")
+            ApiKeyStore.save("first", base)
+            self.assertEqual(ApiKeyStore.load("https://EXAMPLE.test:443/other"), "first")
+            self.assertFalse(ApiKeyStore.load("https://example.test:444/v1"))
+            self.assertFalse(ApiKeyStore.load("https://other.test/v1"))
+            self.assertNotEqual(polish_origin("http://localhost/"), polish_origin("https://localhost/"))
+
     def test_endpoint_join(self):
         self.assertEqual(chat_completions_url("https://example.test/v1/"),
                          "https://example.test/v1/chat/completions")
@@ -210,15 +235,16 @@ class PolishTest(TestCase):
 
     def test_api_key_is_owner_only_and_symlinks_are_rejected(self):
         with tempfile.TemporaryDirectory() as root, patch.dict(os.environ, {"XDG_CONFIG_HOME": root}):
-            ApiKeyStore.save("secret")
-            self.assertEqual(ApiKeyStore.load(), "secret")
-            self.assertEqual(ApiKeyStore.path().stat().st_mode & 0o777, 0o600)
-            ApiKeyStore.path().unlink()
+            base = "https://example.test/v1"
+            ApiKeyStore.save("secret", base)
+            self.assertEqual(ApiKeyStore.load(base), "secret")
+            self.assertEqual(ApiKeyStore.path(base).stat().st_mode & 0o777, 0o600)
+            ApiKeyStore.path(base).unlink()
             target = Path(root) / "target"
             target.write_text("secret")
-            ApiKeyStore.path().symlink_to(target)
+            ApiKeyStore.path(base).symlink_to(target)
             with self.assertRaises(OSError):
-                ApiKeyStore.load()
+                ApiKeyStore.load(base)
 
     def test_cancelled_manager_ignores_late_result(self):
         queued = []

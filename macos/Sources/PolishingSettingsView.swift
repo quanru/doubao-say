@@ -33,7 +33,7 @@ struct PolishingSettingsView: View {
                 HStack {
                     Button(L("Test polishing", "测试润色")) { model.testPolish() }.disabled(model.testing)
                     if model.draft.polishProvider == "api" {
-                        Button(L("Clear API key", "清除密钥")) { model.clearKey("polish-api-key") }.disabled(busy)
+                        Button(L("Clear API key", "清除密钥")) { if let account = model.draft.polishKeyAccount { model.clearKey(account) } }.disabled(busy)
                     }
                 }
             }

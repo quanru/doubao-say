@@ -302,10 +302,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             let previous = SettingsStore.shared.value
             let account = settings.provider.rawValue + "-api-key"
             let oldASR = recognitionKey == nil ? nil : SecretStore.load(account)
-            let oldPolish = polishKey == nil ? nil : SecretStore.load("polish-api-key")
+            guard let polishAccount = settings.polishKeyAccount else { throw MacSettings.SettingsError.invalid }
+            let oldPolish = polishKey == nil ? nil : SecretStore.load(polishAccount)
             do {
                 if let key = recognitionKey { try SecretStore.save(key, account: account) }
-                if let key = polishKey { try SecretStore.save(key, account: "polish-api-key") }
+                if let key = polishKey { try SecretStore.save(key, account: polishAccount) }
                 if previous.autostart != settings.autostart { try StartupService.setEnabled(settings.autostart) }
                 try SettingsStore.shared.save(settings)
             } catch {
@@ -313,7 +314,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 var recovered = true
                 do {
                     if recognitionKey != nil { if let old = oldASR { try SecretStore.save(old, account: account) } else { try SecretStore.clear(account) } }
-                    if polishKey != nil { if let old = oldPolish { try SecretStore.save(old, account: "polish-api-key") } else { try SecretStore.clear("polish-api-key") } }
+                    if polishKey != nil { if let old = oldPolish { try SecretStore.save(old, account: polishAccount) } else { try SecretStore.clear(polishAccount) } }
                     if previous.autostart != settings.autostart { try StartupService.setEnabled(previous.autostart) }
                 } catch { recovered = false }
                 if !recovered { self.state.errorMessage = L("Settings recovery incomplete. Check saved credentials and login items.", "设置未完整恢复，请检查已存凭证和登录项。") }

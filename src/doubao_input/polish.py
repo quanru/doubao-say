@@ -1,5 +1,6 @@
 """Cancellable OpenAI-compatible text polishing with a private API-key store."""
 from concurrent.futures import ThreadPoolExecutor
+import hashlib
 import json
 import logging
 import os
@@ -13,7 +14,7 @@ from urllib import error, request
 from doubao_input.dictation import ContextProvider
 from doubao_input.dictation_guard import INSTRUCTIONS, QUESTION, acceptable_edit, dictation_request
 from doubao_input.english_spelling import english_hints, restore_spelling
-from doubao_input.settings import config_dir, write_atomic
+from doubao_input.settings import config_dir, polish_origin, write_atomic
 from doubao_input.reasoning import reasoning_policy
 from doubao_input.polish_transport import RequestCancellation, open_request
 
@@ -49,12 +50,13 @@ def prepare_dictation(text, settings):
 
 class ApiKeyStore:
     @staticmethod
-    def path():
-        return config_dir() / "doubao-say" / "polish_api_key"
+    def path(base_url):
+        digest = hashlib.sha256(polish_origin(base_url).encode()).hexdigest()
+        return config_dir() / "doubao-say" / ("polish_api_key-" + digest)
 
     @classmethod
-    def load(cls):
-        path = cls.path()
+    def load(cls, base_url):
+        path = cls.path(base_url)
         if not path.exists():
             return ""
         info = path.lstat()
@@ -64,19 +66,20 @@ class ApiKeyStore:
         return path.read_text().strip()
 
     @classmethod
-    def save(cls, key):
+    def save(cls, key, base_url):
         key = key.strip()
         if not key or len(key) > 4096 or "\n" in key or "\r" in key:
             raise ValueError("Invalid API key")
-        write_atomic(cls.path(), (key + "\n").encode())
+        write_atomic(cls.path(base_url), (key + "\n").encode())
 
     @classmethod
-    def clear(cls):
-        cls.path().unlink(missing_ok=True)
+    def clear(cls, base_url):
+        cls.path(base_url).unlink(missing_ok=True)
 
 
 def chat_completions_url(base_url):
-    value = base_url.strip().rstrip("/")
+    polish_origin(base_url)
+    value = base_url.rstrip("/")
     if value.endswith("/chat/completions"):
         return value
     return value + "/chat/completions"
@@ -171,7 +174,7 @@ def selected_credential(settings, api_key=None):
     if settings.polish_provider == "chatgpt":
         from doubao_input.chatgpt import chatgpt_client
         return "chatgpt-plan" if settings.polish_chatgpt_model and chatgpt_client().ready() else ""
-    return api_key or ApiKeyStore.load()
+    return api_key or ApiKeyStore.load(settings.polish_base_url)
 
 
 def request_polish(client, settings, key, text, prompt, **options):

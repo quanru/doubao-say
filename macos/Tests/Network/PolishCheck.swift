@@ -18,6 +18,14 @@ struct PolishCheck {
         func check(_ condition: Bool, _ name: String) {
             if !condition { failed = true; print("FAIL: " + name) }
         }
+        check(PolishPolicy.endpoint("http://example.invalid/v1") == nil, "remote HTTP rejected")
+        check(PolishPolicy.endpoint("http://[::1]:8000/v1") != nil, "IPv6 loopback supported")
+        let account = settings.polishKeyAccount
+        var other = settings
+        other.polishBaseURL += "/other"
+        check(account != nil && account == other.polishKeyAccount, "same origin keeps key")
+        other.polishBaseURL = "https://example.invalid/v1"
+        check(account != other.polishKeyAccount, "different origin requires its own key")
         func drain(until complete: () -> Bool, seconds: Double = 7) {
             let deadline = Date().addingTimeInterval(seconds)
             while !complete() && Date() < deadline { RunLoop.current.run(until: Date().addingTimeInterval(0.01)) }

@@ -113,7 +113,11 @@ def open_request(req, *, timeout, cancellation=None, on_error=None):
 
     # Keep urllib's proxy and certificate handling, but never forward a key to
     # a redirect destination. The deadline covers headers and response body.
-    opener = request.build_opener(HTTPHandler(), HTTPSHandler(), _NoRedirect())
+    handlers = [HTTPHandler(), HTTPSHandler(), _NoRedirect()]
+    if req.type == "http":
+        # Cleartext polishing is local-only, including when a system proxy is configured.
+        handlers.append(request.ProxyHandler({}))
+    opener = request.build_opener(*handlers)
     deadline = Timer(timeout, cancellation.set)
     deadline.daemon = True
     deadline.start()

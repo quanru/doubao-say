@@ -2,6 +2,7 @@
 
 ## 1.11.0
 
+- Custom polishing services now require HTTPS except on loopback. Saved API keys are scoped to the service origin. After upgrading, re-enter your polishing key once for the intended service.
 - On Linux, Automatic input delivers text to the focused input field and keeps it on the clipboard if focus changes. You can also keep a clipboard copy after dictation or keep the microphone ready between recordings.
 - Linux and macOS have a four-step setup flow, reorganized preferences and clearer feedback during dictation and delivery.
 - Optional window context helps polishing preserve names and technical terms, including Mandarin words with similar pronunciations. Speech evaluation has been removed.

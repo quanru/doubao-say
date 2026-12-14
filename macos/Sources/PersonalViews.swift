@@ -164,7 +164,7 @@ final class PersonalModel: ObservableObject {
         statistics(organize: true)
     }
     private func sendCandidates() {
-        let key = PolishPolicy.credential(settings: SettingsStore.shared.value, apiKey: SecretStore.load("polish-api-key"))
+        let key = PolishPolicy.credential(settings: SettingsStore.shared.value, apiKey: SettingsStore.shared.value.polishKeyAccount.flatMap(SecretStore.load))
         guard !key.isEmpty else { feedback = L("Configure your polishing service first.", "请先配置润色服务。"); return }
         let snapshot = candidates
         let payload = snapshot.map { ["term": $0.term, "count": $0.count] as [String: Any] }

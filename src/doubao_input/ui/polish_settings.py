@@ -4,7 +4,8 @@ from dataclasses import replace
 from gi.repository import GLib, Gtk, Pango
 
 from doubao_input.i18n import tr
-from doubao_input.settings import DEFAULT_POLISH_PROMPT_EN, DEFAULT_POLISH_PROMPT_ZH
+from doubao_input.settings import DEFAULT_POLISH_PROMPT_EN, DEFAULT_POLISH_PROMPT_ZH, polish_origin
+from doubao_input.polish import ApiKeyStore
 from doubao_input.reasoning import reasoning_policy
 from doubao_input.ui.chatgpt_settings import ChatGPTSettings
 from doubao_input.ui.style import feedback_label, preference_line, setting_hint
@@ -126,7 +127,8 @@ class PolishSettings(Gtk.Box):
         self._add_rules(settings)
         self.details.set_visible(settings.polish_enabled)
         self.enabled.connect("notify::active", self._toggled)
-        self.base_url.connect("changed", self._queue_save)
+        self._key_origin = polish_origin(settings.polish_base_url)
+        self.base_url.connect("changed", self._endpoint_changed)
         self.model.connect("changed", self._queue_save)
         self.api_key.connect("changed", self._queue_save)
         self.prompt_zh.get_buffer().connect("changed", self._queue_save)
@@ -144,6 +146,24 @@ class PolishSettings(Gtk.Box):
         self.reasoning_notice.set_visible(not using_chatgpt)
         if save:
             self._queue_save()
+
+    def _endpoint_changed(self, entry):
+        try:
+            origin = polish_origin(entry.get_text().strip())
+        except ValueError:
+            origin = None
+        if origin != self._key_origin:
+            self._key_origin = origin
+            self.api_key.set_text("")
+            self._has_key = False
+            if origin:
+                try:
+                    self._has_key = bool(ApiKeyStore.load(entry.get_text().strip()))
+                except OSError:
+                    self.status.set_text(tr("Could not read the saved API key.", "无法读取已保存的密钥。"))
+            self.api_key.set_placeholder_text(tr("Saved for this service" if self._has_key else "Enter key for this service",
+                                                 "已为此服务保存" if self._has_key else "请输入此服务的密钥"))
+        self._queue_save()
 
     def _ready(self):
         if self.provider.get_active_id() == "chatgpt":

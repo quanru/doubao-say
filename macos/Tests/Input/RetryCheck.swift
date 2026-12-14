@@ -5,6 +5,7 @@ import AVFoundation
 enum RecognitionProvider { case doubao, volcengine, deepgram; var rawValue: String { "synthetic" } }
 struct ApplicationRule { var style = "default" }
 struct MacSettings {
+    var polishKeyAccount: String? { nil }
     var appRulesEnabled = false
     func rule(for bundle: String?) -> ApplicationRule? { nil }
     var provider: RecognitionProvider = .doubao; var polishEnabled = false; var inputMethod = "clipboard"; var microphoneID = "" }

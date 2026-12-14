@@ -27,6 +27,20 @@ class PolishSettingsPersistenceTest(unittest.TestCase):
             setattr(view, name, MethodType(getattr(PolishSettings, name), view))
         return view
 
+    def test_changed_endpoint_requires_its_own_key(self):
+        from doubao_input.polish import ApiKeyStore
+        with TemporaryDirectory() as root, patch.dict("os.environ", {"XDG_CONFIG_HOME": root}):
+            first = Settings(polish_enabled=True, polish_base_url="https://first.test/v1")
+            second = replace(first, polish_base_url="https://second.test/v1")
+            app = SimpleNamespace(settings=first, apply_settings=Mock())
+            ApiKeyStore.save("first-key", first.polish_base_url)
+            with self.assertRaises(ValueError):
+                DoubaoInputApp._save_polish(app, second)
+            app.apply_settings.assert_not_called()
+            DoubaoInputApp._save_polish(app, second, "second-key")
+            self.assertEqual(ApiKeyStore.load(first.polish_base_url), "first-key")
+            self.assertEqual(ApiKeyStore.load(second.polish_base_url), "second-key")
+
     def test_clean_unmap_does_not_save_stale_settings(self):
         view = SimpleNamespace(
             _save_source=0,

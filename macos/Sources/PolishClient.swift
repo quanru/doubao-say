@@ -28,6 +28,7 @@ enum PolishPolicy {
         return [:]
     }
     static func endpoint(_ base: String) -> URL? {
+        guard MacSettings.polishOrigin(base) != nil else { return nil }
         let value = base.trimmingCharacters(in: .whitespacesAndNewlines).trimmingCharacters(in: CharacterSet(charactersIn: "/"))
         guard var parts = URLComponents(string: value), ["https", "http"].contains(parts.scheme ?? ""), parts.host != nil,
               parts.user == nil, parts.password == nil, parts.query == nil, parts.fragment == nil else { return nil }
@@ -155,6 +156,9 @@ final class PolishClient: NSObject, URLSessionDataDelegate {
         guard let data = try? JSONSerialization.data(withJSONObject: body) else { finish(nil, "request"); return }
         request.httpBody = data
         let config = (configuration?.copy() as? URLSessionConfiguration) ?? URLSessionConfiguration.ephemeral
+        if url.scheme?.lowercased() == "http" {
+            config.connectionProxyDictionary = ["HTTPEnable": 0, "HTTPSEnable": 0, "SOCKSEnable": 0]
+        }
         config.urlCache = nil; config.httpCookieStorage = nil
         config.timeoutIntervalForRequest = timeout - elapsed; config.timeoutIntervalForResource = timeout - elapsed
         session = URLSession(configuration: config, delegate: self, delegateQueue: .main)
