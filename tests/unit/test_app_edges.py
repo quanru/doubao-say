@@ -19,6 +19,21 @@ from doubao_input.i18n import set_language
 
 
 class AppLifecycleEdgesTest(TestCase):
+    def test_marketplace_update_shows_omarchy_command_and_skips_installer(self):
+        app = SimpleNamespace(_control=Mock(), _overlay=Mock(), _update_installing=False)
+        with patch("doubao_input.app_runtime.is_omarchy_git_checkout", return_value=True), patch(
+                "doubao_input.app_runtime.Thread") as worker:
+            info = SimpleNamespace(version="1.12.0")
+            DoubaoInputApp._update_available(app, info)
+            DoubaoInputApp._update_status(app, "available")
+            DoubaoInputApp._install_update(app, info)
+            worker.assert_not_called()
+            app._control.set_update.assert_not_called()
+            app._overlay.set_update.assert_not_called()
+            for call in app._control.set_update_status.call_args_list:
+                self.assertIn("omarchy plugin update md.lifeos.doubao-say", call.args[0])
+            self.assertEqual(app._control.set_update_status.call_count, 2)
+
     def test_update_before_settings_are_opened_downloads_and_launches(self):
         self.addCleanup(set_language, "en")
         with tempfile.TemporaryDirectory() as root, patch(

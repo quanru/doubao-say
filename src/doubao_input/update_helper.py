@@ -10,6 +10,16 @@ import time
 PLUGIN_ID = "md.lifeos.doubao-say"
 
 
+def is_omarchy_git_checkout(root=None):
+    root = Path(root or Path(__file__).resolve().parents[2]).resolve()
+    if not (root / ".git").exists():
+        return False
+    default = Path.home() / ".config"
+    config = Path(os.environ.get("XDG_CONFIG_HOME") or default)
+    return any(root == (directory / "omarchy/plugins" / PLUGIN_ID).resolve()
+               for directory in (default, config))
+
+
 def command(argv, **kwargs):
     subprocess.run(argv, check=True, timeout=180, **kwargs)
 
@@ -30,6 +40,8 @@ def install(plan, *, run=command):
     if not root.is_dir() or root.is_symlink():
         raise ValueError("Installation disappeared or became a symlink")
     plugin = plan["kind"] == "plugin"
+    if is_omarchy_git_checkout(root) or (plugin and plan["route"] == "git"):
+        raise ValueError(f"Update this plugin with omarchy plugin update {PLUGIN_ID}")
     if plan["route"] == "git":
         dirty = subprocess.check_output(["git", "-C", str(root), "status", "--porcelain"], text=True)
         head = subprocess.check_output(["git", "-C", str(root), "rev-parse", "HEAD"], text=True).strip()

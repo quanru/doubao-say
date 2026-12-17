@@ -6,10 +6,11 @@ from pathlib import Path
 import tarfile
 import tempfile
 import subprocess
+from types import SimpleNamespace
 from unittest import TestCase
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
-from doubao_input.update_install import asset_url, checksum, extract, installation
+from doubao_input.update_install import asset_url, checksum, extract, installation, prepare
 from doubao_input.update_helper import install
 
 
@@ -56,6 +57,29 @@ class UpdateInstallTests(TestCase):
                 installation(root)
             (root / ".doubao-managed.json").write_text(json.dumps({"id": "md.lifeos.doubao-say", "kind": "app"}))
             self.assertEqual(installation(root)[1:], ("archive", "app"))
+
+    def test_marketplace_git_uses_omarchy_before_downloading_or_installing(self):
+        with tempfile.TemporaryDirectory() as temp, patch.dict(os.environ, {
+                "HOME": temp, "XDG_CONFIG_HOME": temp + "/xdg"}):
+            for config in (".config", "xdg"):
+                with self.subTest(config=config):
+                    root = Path(temp, config, "omarchy/plugins/md.lifeos.doubao-say")
+                    root.mkdir(parents=True)
+                    subprocess.run(["git", "init", "--quiet", str(root)], check=True)
+                    # A stale archive marker must not take ownership of a checkout.
+                    (root / ".doubao-managed.json").write_text(json.dumps(
+                        {"id": "md.lifeos.doubao-say", "kind": "plugin"}))
+                    info = SimpleNamespace(version="1.12.0", url="https://github.com/quanru/doubao-say/releases/tag/v1.12.0")
+                    with patch("doubao_input.update_install.download") as download:
+                        with self.assertRaisesRegex(ValueError, "omarchy plugin update"):
+                            prepare(info, root=root)
+                        download.assert_not_called()
+                    for route in ("git", "archive"):
+                        run = Mock()
+                        with self.assertRaisesRegex(ValueError, "omarchy plugin update"):
+                            install({"route": route, "kind": "plugin", "root": str(root), "scratch": temp}, run=run)
+                        run.assert_not_called()
+                    self.assertFalse((Path(temp) / "xdg/doubao-say/updates").exists())
 
     def test_failed_archive_install_restores_app_and_runtime(self):
         with tempfile.TemporaryDirectory() as temp, patch.dict(os.environ, {"XDG_DATA_HOME": temp + "/data"}):
