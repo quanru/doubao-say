@@ -345,7 +345,8 @@ version information. Finish dictation, then use the control center's red
 **Update** button to download, verify and install the update, then restart.
 Checks are automatic; installation starts only when you choose it. Recording,
 polishing and text delivery must finish first. Settings and login data are retained.
-Linux supports official clean Git checkouts and managed app/plugin archives;
+For Marketplace Git installations, run `omarchy plugin update md.lifeos.doubao-say`.
+Linux in-app installation supports standalone official clean Git checkouts and managed app/plugin archives;
 package-manager and relocated installs report that their original installer is needed.
 Archives must match the CPU and Python version. Failed installation checks restore
 the previous app. On macOS, Settings → About shows download progress and cancellation;

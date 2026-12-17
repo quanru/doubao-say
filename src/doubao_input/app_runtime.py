@@ -29,12 +29,18 @@ from doubao_input.ui.control_window import ControlWindow
 from doubao_input.ui.setup_actions import SetupActions
 from doubao_input.ui.overlay import Overlay
 from doubao_input.polish import PolishManager
+from doubao_input.update_helper import is_omarchy_git_checkout
 from doubao_input.updates import UpdateChecker
 from doubao_input.update_install import prepare as prepare_update, launch as launch_update, consume_result as consume_update_result
 from doubao_input.trigger.escape_guard import EscapeGuard
 from doubao_input.recognition_providers import recognition_provider
 
 logger = logging.getLogger(__name__)
+
+
+def omarchy_update_message():
+    return tr("Update this plugin with: omarchy plugin update md.lifeos.doubao-say",
+              "请使用以下命令更新插件：omarchy plugin update md.lifeos.doubao-say")
 
 
 class RuntimeMixin:
@@ -202,6 +208,8 @@ class RuntimeMixin:
 
 
     def _update_available(self, info):
+        if is_omarchy_git_checkout():
+            return
         self._control.set_update(info)
         self._overlay.set_update(info)
 
@@ -217,11 +225,17 @@ class RuntimeMixin:
             "available": tr("Update available. Click Update to download and restart.", "发现新版本，点击更新即可下载并重启。"),
             "failed": tr("Could not check for updates. Try again later.", "更新检查失败，请稍后重试。"),
         }
+        if value == "available" and is_omarchy_git_checkout():
+            self._control.set_update_status(omarchy_update_message())
+            return
         self._control.set_update_status(messages[value], value == "checking")
 
 
     def _install_update(self, info):
         if self._update_installing:
+            return
+        if is_omarchy_git_checkout():
+            self._control.set_update_status(omarchy_update_message())
             return
         if self._busy():
             self._control.set_feedback(tr("Finish dictation or testing before updating.", "请先结束听写或测试，再安装更新。"))

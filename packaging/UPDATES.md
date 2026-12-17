@@ -11,7 +11,10 @@ This is an application update; it requires a restart.
 
 ## Linux
 
-Official clean Git installations fetch the explicit stable release tag into a
+Marketplace Git installations use `omarchy plugin update md.lifeos.doubao-say`.
+The app can check for releases and displays this command when an update is available.
+
+Standalone official clean Git installations fetch the explicit stable release tag into a
 separate staging repository, then switch the installed checkout after exit.
 Local edits and a changed HEAD block replacement. Existing runtime dependencies
 must pass the new version's installation and launcher checks; a failed check

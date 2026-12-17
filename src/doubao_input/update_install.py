@@ -15,13 +15,15 @@ from urllib import parse, request
 
 from doubao_input.product import REPOSITORY_URL
 from doubao_input.settings import config_dir
+from doubao_input.update_helper import PLUGIN_ID, is_omarchy_git_checkout
 
 LIMIT = 512 * 1024 * 1024
-PLUGIN_ID = "md.lifeos.doubao-say"
 
 
 def installation(root=None):
     root = Path(root or Path(__file__).resolve().parents[2]).resolve()
+    if is_omarchy_git_checkout(root):
+        raise ValueError(f"Update this plugin with omarchy plugin update {PLUGIN_ID}")
     marker = root / ".doubao-managed.json"
     if marker.is_file() and not marker.is_symlink():
         value = json.loads(marker.read_text())
@@ -35,8 +37,7 @@ def installation(root=None):
         dirty = subprocess.check_output(["git", "-C", str(root), "status", "--porcelain"], text=True)
         if dirty:
             raise ValueError("Local changes exist. Commit or move them before updating")
-        plugin = Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config")) / "omarchy/plugins" / PLUGIN_ID
-        return root, "git", "plugin" if root == plugin.resolve() else "app"
+        return root, "git", "app"
     raise ValueError("This installation must be updated using its package manager")
 
 
