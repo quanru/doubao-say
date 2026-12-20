@@ -44,6 +44,7 @@ class PolishTest(TestCase):
         self.assertEqual(len(result), 300)
         self.assertEqual(len(result.splitlines()), 3)
 
+    @patch("doubao_input.screen_context.ICU_TIMEOUT_SECONDS", 5)
     def test_existing_window_wording(self):
         from doubao_input.screen_context import select_context
         self.assertEqual(select_context("请打开 deep seek。", {"DeepSeek": 0}), "DeepSeek")
@@ -54,6 +55,7 @@ class PolishTest(TestCase):
             candidates["涡轮狗"] = 0
             self.assertEqual(select_context("涡轮狗。", candidates).splitlines()[0], "涡轮狗")
 
+    @patch("doubao_input.screen_context.ICU_TIMEOUT_SECONDS", 5)
     def test_fuzzy_pinyin_offers_context_without_forcing_an_edit(self):
         from doubao_input.screen_context import select_context
         import shutil

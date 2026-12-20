@@ -7,6 +7,9 @@ import subprocess
 import sys
 
 
+ICU_TIMEOUT_SECONDS = 0.25
+
+
 def capture_window(pid):
     # Run AT-SPI out of process because libatspi can abort on bus loss.
     try:
@@ -92,7 +95,7 @@ def han_sounds(text):
     if han:
         try:
             result = subprocess.run(["uconv", "-x", "Han-Latin; Latin-ASCII; Lower"],
-                input="\n".join(han), capture_output=True, text=True, timeout=0.25)
+                input="\n".join(han), capture_output=True, text=True, timeout=ICU_TIMEOUT_SECONDS)
             if result.returncode == 0:
                 sounds = dict(zip(han, result.stdout.splitlines()))
         except (OSError, subprocess.TimeoutExpired):
