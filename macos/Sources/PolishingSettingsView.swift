@@ -6,6 +6,13 @@ struct PolishingSettingsView: View {
 
     private var busy: Bool { model.testing || model.state.recordingState != .idle }
 
+    private var contextNotice: String {
+        let recipient = model.draft.polishProvider == "chatgpt" ? "ChatGPT" :
+            (MacSettings.polishOrigin(model.draft.polishBaseURL) ?? L("the configured API service", "所设的 API 服务"))
+        return L("Previews and final polishing send up to 3 matching excerpts (300 characters total) from the recording window to \(recipient). Excerpts can include unrelated text on the same line.",
+                 "预览和最终润色会向 \(recipient) 发送录音窗口中最多 3 段匹配的原文（共 300 字以内），可能包含同一行里的无关文字。")
+    }
+
     var body: some View {
         Form {
             Section {
@@ -39,8 +46,8 @@ struct PolishingSettingsView: View {
             }
             Section {
                 Toggle(L("Use window text for spelling", "参考窗口文字"), isOn: $model.draft.screenContextEnabled)
-                Text(L("When on, previews and polishing include up to 300 relevant characters from the recording window.",
-                       "开启后，预览和润色会附带录音窗口中的相关文字，最多 300 字。"))
+                    .accessibilityHint(Text(contextNotice))
+                Text(contextNotice)
                     .font(.caption).foregroundColor(.secondary)
                 prompts
             }
