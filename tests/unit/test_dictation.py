@@ -1,5 +1,6 @@
 import json
 import shutil
+import subprocess
 import tempfile
 from concurrent.futures import Future
 from pathlib import Path
@@ -24,6 +25,8 @@ from tests.unit.test_product import polishing_app
 
 
 class DictationTest(TestCase):
+    # Exercise real ICU even on a cold CI runner. The interactive deadline is tested separately.
+    @patch("doubao_input.screen_context.ICU_TIMEOUT_SECONDS", 5)
     def test_shared_examples(self):
         cases = json.loads((Path(__file__).parents[1] / "fixtures/dictation.json").read_text())
         for case in cases:
@@ -31,6 +34,13 @@ class DictationTest(TestCase):
                 if case["phonetic"] and not shutil.which("uconv"):
                     self.skipTest("ICU unavailable")
                 self.assertEqual(select_context(case["heard"], {case["window"]: 3}), case["context"])
+
+    def test_icu_timeout_keeps_only_literal_context(self):
+        with patch("doubao_input.screen_context.subprocess.run",
+                   side_effect=subprocess.TimeoutExpired("uconv", 0.25)) as run:
+            hints = select_context("权利", {"权力": 3, "权利说明": 0})
+        self.assertEqual(hints, "权利说明")
+        self.assertEqual(run.call_args.kwargs["timeout"], 0.25)
 
     def test_defaults_and_invalid_rules(self):
         self.assertFalse(Settings().screen_context_enabled)

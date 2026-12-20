@@ -87,6 +87,15 @@ try:
     drain(1)
     assert "Synthetic endpoint response" in polish.test_status.get_text()
     capture("endpoint-success")
+    assert not polish.context.get_active()
+    assert polish.context_notice.get_mapped()
+    polish.base_url.set_text("https://spelling.example.invalid:8443/v1")
+    assert "https://spelling.example.invalid:8443" in polish.context_notice.get_text()
+    assert tr("unrelated text on the same line", "同一行里的无关文字") in polish.context_notice.get_text()
+    polish.provider.set_active_id("chatgpt")
+    assert "ChatGPT" in polish.context_notice.get_text()
+    assert "spelling.example.invalid" not in polish.context_notice.get_text()
+
     print("PASS: polishing toggle preserves model; endpoint failure and recovery render feedback")
 finally:
     cleanup()

@@ -150,8 +150,8 @@ not exposed yet.
 ### Optional voice polishing
 
 **Use window text for spelling** is off by default. When enabled, a local accessibility
-snapshot is taken once during dictation. Previews and final polishing may include up
-to three relevant lines (300 characters total). Focus alone does not qualify a line.
+snapshot is taken once during dictation. Previews and final polishing send up to three matching excerpts (300 characters total)
+to the selected polishing service. A matching line can include unrelated text. Focus alone does not qualify a line.
 If the original window cannot be verified, window hints are skipped. Matching
 sounds supply hints without forcing spelling changes. Endpoint tests send a fixed
 sample without window text, vocabulary, example corrections or custom prompts.

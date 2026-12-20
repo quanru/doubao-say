@@ -96,9 +96,8 @@ class PolishSettings(Gtk.Box):
 
         self.context = Gtk.Switch(active=settings.screen_context_enabled)
         self.details.append(preference_line(tr("Use window text for spelling", "参考窗口文字"), self.context))
-        self.details.append(setting_hint(tr(
-            "When on, previews and polishing include up to 300 relevant characters from the recording window.",
-            "开启后，预览和润色会附带录音窗口中的相关文字，最多 300 字。")))
+        self.context_notice = setting_hint("")
+        self.details.append(self.context_notice)
         self.context.connect("notify::active", self._queue_save)
 
         self.fcitx = Gtk.Switch(active=settings.fcitx_enabled)
@@ -144,6 +143,7 @@ class PolishSettings(Gtk.Box):
             row.set_visible(not using_chatgpt)
         self.latency_guidance.set_visible(not using_chatgpt)
         self.reasoning_notice.set_visible(not using_chatgpt)
+        self._update_context_notice()
         if save:
             self._queue_save()
 
@@ -163,7 +163,17 @@ class PolishSettings(Gtk.Box):
                     self.status.set_text(tr("Could not read the saved API key.", "无法读取已保存的密钥。"))
             self.api_key.set_placeholder_text(tr("Saved for this service" if self._has_key else "Enter key for this service",
                                                  "已为此服务保存" if self._has_key else "请输入此服务的密钥"))
+        self._update_context_notice()
         self._queue_save()
+
+    def _update_context_notice(self):
+        recipient = ("ChatGPT" if self.provider.get_active_id() == "chatgpt" else
+                     self._key_origin or tr("the configured API service", "所设的 API 服务"))
+        notice = tr(
+            f"Previews and final polishing send up to 3 matching excerpts (300 characters total) from the recording window to {recipient}. Excerpts can include unrelated text on the same line.",
+            f"预览和最终润色会向 {recipient} 发送录音窗口中最多 3 段匹配的原文（共 300 字以内），可能包含同一行里的无关文字。")
+        self.context_notice.set_text(notice)
+        self.context.update_property([Gtk.AccessibleProperty.DESCRIPTION], [notice])
 
     def _ready(self):
         if self.provider.get_active_id() == "chatgpt":
