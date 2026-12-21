@@ -1,6 +1,7 @@
 import json
 import os
 from pathlib import Path
+from queue import Queue
 import tempfile
 from threading import Event
 from unittest import TestCase
@@ -277,33 +278,32 @@ class PolishTest(TestCase):
         manager.close()
 
     def test_final_request_has_a_separate_lane_from_stale_preview(self):
-        dispatches = []
-        dispatched = Event()
+        dispatches = Queue()
+        preview_started = Event()
         release_preview = Event()
         client = Mock()
 
         def polish(text, **_kwargs):
             text = json.loads(text)["transcript"]
             if text == "preview":
-                release_preview.wait(2)
+                preview_started.set()
+                release_preview.wait()
             return text + " polished"
 
         client.polish.side_effect = polish
-        def dispatch(callback):
-            dispatches.append(callback)
-            dispatched.set()
+        manager = PolishManager(dispatches.put, client)
+        self.addCleanup(manager.close)
+        self.addCleanup(release_preview.set)
 
-        manager = PolishManager(dispatch, client)
         preview_done, final_done = Mock(), Mock()
         manager.start("preview", Settings(), "key", preview_done, speculative=True)
+        self.assertTrue(preview_started.wait(5), "preview did not reach the client")
         manager.start("final", Settings(), "key", final_done)
-        self.assertTrue(dispatched.wait(0.5),
-                        "final request was blocked by stale preview work")
-        dispatches.pop()()
+
+        # Final delivery must complete while the preview is still held.
+        dispatches.get(timeout=5)()
         final_done.assert_called_once_with("final polished", "")
         preview_done.assert_not_called()
-        release_preview.set()
-        manager.close()
 
     def test_polish_preferences_validate(self):
         Settings(polish_enabled=True).validate()
