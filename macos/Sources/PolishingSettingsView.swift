@@ -33,12 +33,16 @@ struct PolishingSettingsView: View {
                     TextField(L("Model", "模型"), text: $model.draft.polishModel)
                     SecureField("API Key", text: $model.polishKey,
                                 prompt: model.polishKeySaved ? Text(L("Saved · leave blank to keep", "已保存，留空不变")) : nil)
-                    Text(L("Keys stay in Keychain. Choose a fast model with thinking off.",
-                           "密钥存入系统钥匙串。建议选用快速模型并关闭思考。"))
+                    Text(L("Keys stay in Keychain.", "密钥存入系统钥匙串。"))
                         .font(.caption).foregroundColor(.secondary)
                 }
-                Toggle(L("Enable reasoning during polishing", "润色时启用推理"), isOn: $model.draft.polishReasoningEnabled)
-                    .disabled(busy)
+                Toggle(isOn: $model.draft.polishReasoningEnabled) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(L("Reasoning", "推理"))
+                        Text(L("Leave off for faster polishing.", "建议保持关闭，润色通常更快。"))
+                            .font(.caption).foregroundColor(.secondary)
+                    }
+                }.disabled(busy)
                 HStack {
                     Button(L("Test polishing", "测试润色")) { model.testPolish() }.disabled(model.testing)
                     if model.draft.polishProvider == "api" {

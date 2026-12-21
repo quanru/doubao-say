@@ -105,7 +105,7 @@ API Key 保存在 `~/.config/doubao-say/deepgram_api_key`（或对应的
 在「设置 → 语音润色」中开启润色，可配置 OpenAI 兼容的 Base URL、API Key、模型和
 中文与英文 Prompt；应用会根据每次转写的主要语言自动选择。内置 Prompt 会去除口水词、重复和口误，改善标点与结构，同时保留原意；用户可
 自行修改，也可一键恢复默认内容。新配置默认选用 DeepSeek Flash，填入 DeepSeek API Key 后即可启用。
-「润色时启用推理」默认关闭。打开后，DeepSeek Flash 会启用思考，通过 ChatGPT 套餐或 OpenAI 官方 API 使用的 `gpt-6-luna` 会采用中等推理强度。
+「推理」默认关闭，建议保持关闭以加快润色。打开后，DeepSeek Flash 会启用思考，通过 ChatGPT 套餐或 OpenAI 官方 API 使用的 `gpt-6-luna` 会采用中等推理强度。
 
 Linux GTK 客户端也可将“润色服务”设为 **ChatGPT 套餐**。点击 **Continue with ChatGPT**，授权豆包说使用套餐，选择当前账号可用的模型后开启润色。同一面板提供账号切换、退出连接、模型刷新和“管理用量”。凭据保存在仅限当前用户读取的本机独立文件中，原有 API 地址、密钥和模型设置分别保留。它只负责文字润色，语音识别继续使用已选服务；连接、额度或续期异常仍按五秒上限回退原文。
 

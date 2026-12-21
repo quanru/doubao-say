@@ -172,7 +172,7 @@ the stars static.
 Turn on polishing in **Settings → Voice polishing** to configure an
 OpenAI-compatible Base URL, API key, model and separate Chinese/English prompts.
 New configurations start with DeepSeek Flash at `https://api.deepseek.com`. Enter your
-DeepSeek API key to enable polishing. **Enable reasoning during polishing** is off by default.
+DeepSeek API key to enable polishing. **Reasoning** is off by default for faster polishing.
 Turning it on enables thinking for DeepSeek Flash and requests medium effort for
 `gpt-6-luna` through the ChatGPT plan or the OpenAI API.
 In the Linux GTK client, the polishing service can also be set to **ChatGPT plan**.
