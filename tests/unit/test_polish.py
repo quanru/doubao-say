@@ -7,7 +7,7 @@ from unittest import TestCase
 from unittest.mock import Mock, patch
 
 from doubao_input.polish import (ApiKeyStore, PolishClient, PolishManager,
-                                 chat_completions_url, polish_prompt_for_text)
+                                 chat_completions_url, polish_prompt_for_text, request_polish)
 from doubao_input.settings import (DEFAULT_POLISH_PROMPT_EN,
                                    DEFAULT_POLISH_PROMPT_ZH, Settings)
 
@@ -144,6 +144,20 @@ class PolishTest(TestCase):
                         self.assertEqual(payload["stream"], streaming)
                         self.assertEqual(result, "polished")
                         self.assertEqual(seen, ["polished"] if streaming else [])
+
+    def test_deepseek_and_luna_reasoning_requests_follow_settings(self):
+        for url, model in (("https://api.deepseek.com", "deepseek-flash"), ("https://api.openai.com/v1", "gpt-6-luna")):
+            for enabled in (False, True):
+                settings = Settings(polish_base_url=url, polish_model=model, polish_reasoning_enabled=enabled)
+                response = Response(b'{"choices":[{"message":{"content":"done"}}]}')
+                with self.subTest(model=model, enabled=enabled), patch("doubao_input.polish.open_request", return_value=response) as call:
+                    request_polish(PolishClient(), settings, "synthetic", "text", "Polish")
+                    payload = json.loads(call.call_args.args[0].data)
+                    if model == "deepseek-flash":
+                        self.assertEqual(payload["thinking"]["type"], "enabled" if enabled else "disabled")
+                    else:
+                        self.assertEqual(payload["reasoning_effort"], "medium" if enabled else "none")
+                        self.assertEqual("temperature" in payload, not enabled)
 
     def test_polish_origin_policy_and_saved_key_scope(self):
         from doubao_input.settings import polish_origin

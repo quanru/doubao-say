@@ -87,6 +87,11 @@ try:
     drain(1)
     assert "Synthetic endpoint response" in polish.test_status.get_text()
     capture("endpoint-success")
+    assert not polish.reasoning.get_active()
+    for enabled in (True, False):
+        polish.reasoning.set_active(enabled)
+        polish.flush_edits()
+        assert polish._settings.polish_reasoning_enabled == enabled
     assert not polish.context.get_active()
     assert polish.context_notice.get_mapped()
     polish.base_url.set_text("https://spelling.example.invalid:8443/v1")

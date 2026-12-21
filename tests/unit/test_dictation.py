@@ -115,7 +115,7 @@ class DictationTest(TestCase):
         s = Settings(polish_provider="chatgpt", polish_chatgpt_model="synthetic")
         request_polish(client, s, "marker", "[]", "terms")
         client.polish.assert_not_called()
-        client.polish_chatgpt.assert_called_once_with("[]", model="synthetic", prompt="terms")
+        client.polish_chatgpt.assert_called_once_with("[]", model="synthetic", prompt="terms", reasoning_enabled=False)
 
     def test_default_clipboard_cancel_or_intervening_copy(self):
         for cancel_during_snapshot in (True, False):

@@ -37,6 +37,8 @@ struct PolishingSettingsView: View {
                            "密钥存入系统钥匙串。建议选用快速模型并关闭思考。"))
                         .font(.caption).foregroundColor(.secondary)
                 }
+                Toggle(L("Enable reasoning during polishing", "润色时启用推理"), isOn: $model.draft.polishReasoningEnabled)
+                    .disabled(busy)
                 HStack {
                     Button(L("Test polishing", "测试润色")) { model.testPolish() }.disabled(model.testing)
                     if model.draft.polishProvider == "api" {

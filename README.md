@@ -171,6 +171,10 @@ the stars static.
 
 Turn on polishing in **Settings → Voice polishing** to configure an
 OpenAI-compatible Base URL, API key, model and separate Chinese/English prompts.
+New configurations start with DeepSeek Flash at `https://api.deepseek.com`. Enter your
+DeepSeek API key to enable polishing. **Enable reasoning during polishing** is off by default.
+Turning it on enables thinking for DeepSeek Flash and requests medium effort for
+`gpt-6-luna` through the ChatGPT plan or the OpenAI API.
 In the Linux GTK client, the polishing service can also be set to **ChatGPT plan**.
 Use **Continue with ChatGPT** to authorize Doubao Say, choose an account-specific model,
 then enable polishing. Account selection, disconnect, model refresh and **Manage usage**
@@ -207,7 +211,7 @@ default for this task: polishing has a five-second total budget, after which
 Doubao Say uses your original text. Small models can still think, and a
 Flash/Lite name does not guarantee that thinking is off or can be disabled.
 
-Start with one of these options on its official endpoint:
+With reasoning switched off, these models use the following settings on their official endpoints:
 
 | Model | Base URL | Automatic thinking control |
 | --- | --- | --- |
@@ -227,7 +231,7 @@ The verified `qwen3.7-plus` model on `token-plan.cn-beijing.maas.aliyuncs.com`
 also requests `enable_thinking: false`; other Token Plan models keep their
 provider defaults. See the [Token Plan parameter guide](https://help.aliyun.com/en/model-studio/qwen-code).
 Automatic control depends on the official hostname, not just the model name.
-For gateways or providers without a verified policy (including OpenAI, Claude,
+For gateways or providers without a verified policy (including Claude
 and Grok), confirm thinking is disabled in the provider configuration or choose
 a non-reasoning model; Doubao Say otherwise leaves provider defaults in place.
 Claude's native API is not supported by this OpenAI-compatible client.

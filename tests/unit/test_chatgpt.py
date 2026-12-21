@@ -155,6 +155,20 @@ class ChatGPTTest(unittest.TestCase):
                     finally:
                         manager.close()
 
+    def test_luna_uses_selected_reasoning_effort(self):
+        with TemporaryDirectory() as directory:
+            client = self.fixture(directory)
+            for model, enabled, expected in (("gpt-6-luna", False, {"effort": "none"}),
+                                             ("gpt-6-luna", True, {"effort": "medium"}),
+                                             ("synthetic-fast", True, None)):
+                response = io.BytesIO(b'data: {"type":"response.output_text.delta","delta":"done"}\n\n'
+                                      b'data: {"type":"response.completed"}\n\n')
+                with self.subTest(model=model), patch.object(client, "access", return_value="synthetic"), \
+                        patch.object(connection, "open_request", return_value=response) as network:
+                    self.assertEqual(client.polish("synthetic", model=model, prompt="Correct text",
+                                                   reasoning_enabled=enabled), "done")
+                    self.assertEqual(json.loads(network.call_args.args[0].data).get("reasoning"), expected)
+
     def test_quota_pauses_inference_until_explicit_retry_without_losing_connection(self):
         with TemporaryDirectory() as directory:
             client = self.fixture(directory)

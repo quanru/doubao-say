@@ -41,6 +41,7 @@ struct MacSettings: Codable, Equatable {
     var reducedMotion = false
     var autostart = false
     var polishEnabled = false
+    var polishReasoningEnabled = false
     var screenContextEnabled = false
     var appRulesEnabled = false
     var appRules = """
@@ -56,8 +57,8 @@ struct MacSettings: Codable, Equatable {
     """
     var polishProvider = "api"
     var polishChatGPTModel = ""
-    var polishBaseURL = "https://api.openai.com/v1"
-    var polishModel = "gpt-4o-mini"
+    var polishBaseURL = "https://api.deepseek.com"
+    var polishModel = "deepseek-flash"
     var polishPromptZH = PolishDefaults.chinese
     var polishPromptEN = PolishDefaults.english
     var vibekeyEnabled = false
@@ -132,6 +133,11 @@ final class SettingsStore {
            let existing = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
            let defaultData = try? JSONEncoder().encode(MacSettings()),
            var merged = try? JSONSerialization.jsonObject(with: defaultData) as? [String: Any] {
+            // Honor the implicit endpoint and model of older partial settings.
+            if existing["polishEnabled"] as? Bool == true || existing["polishBaseURL"] != nil || existing["polishModel"] != nil {
+                merged["polishBaseURL"] = "https://api.openai.com/v1"
+                merged["polishModel"] = "gpt-4o-mini"
+            }
             merged.merge(PolishDefaults.migrate(existing)) { _, old in old }
             if let base = merged["polishBaseURL"] as? String, base.lowercased().hasPrefix("http://"),
                MacSettings.polishOrigin(base) == nil {
