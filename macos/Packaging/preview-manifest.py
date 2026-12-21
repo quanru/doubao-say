@@ -8,7 +8,7 @@ from pathlib import Path
 import subprocess
 
 arch = os.environ.get("DOUBAO_MAC_ARCH", platform.machine())
-if arch not in {"arm64", "x86_64"}:
+if arch != "arm64":
     raise SystemExit("Unsupported preview architecture")
 app = Path(f"build/macos/{arch}/Doubao Say.app")
 info = plistlib.loads((app / "Contents/Info.plist").read_bytes())

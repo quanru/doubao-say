@@ -10,7 +10,7 @@ import subprocess
 
 parser = argparse.ArgumentParser()
 parser.add_argument('--identity', required=True)
-parser.add_argument('--arch', choices=['arm64', 'x86_64'], default=platform.machine())
+parser.add_argument('--arch', choices=['arm64'], default=platform.machine())
 parser.add_argument('--profile')
 parser.add_argument('--key')
 parser.add_argument('--key-id')

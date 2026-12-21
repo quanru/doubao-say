@@ -31,10 +31,10 @@ def manifest(release):
         assets.append({"name": name, "browser_download_url": url})
     if "SHA256SUMS" not in names:
         raise ValueError("Missing checksum manifest")
-    for arch in ("arm64", "x86_64"):
-        pattern = rf"Doubao-Say-{re.escape(tag[1:])}-macos-{arch}-[a-f0-9]+\.dmg"
-        if sum(bool(re.fullmatch(pattern, name)) for name in names) != 1:
-            raise ValueError(f"Missing or ambiguous {arch} Mac package")
+    mac_packages = [name for name in names if name.endswith(".dmg")]
+    pattern = rf"Doubao-Say-{re.escape(tag[1:])}-macos-arm64-[a-f0-9]+\.dmg"
+    if len(mac_packages) != 1 or not re.fullmatch(pattern, mac_packages[0]):
+        raise ValueError("Expected exactly one arm64 Mac package")
     for kind in ("app", "plugin"):
         for python in ("311", "312", "313", "314"):
             if f"doubao-say-{tag[1:]}-{kind}-linux-x86_64-cpython-{python}.tar.gz" not in names:
