@@ -10,21 +10,23 @@ enum PolishPolicy {
         let words = text.split(whereSeparator: { !$0.isASCII || !$0.isLetter }).count
         return han > words ? chinese : english
     }
-    static func reasoning(baseURL: String, model: String) -> [String: Any] {
+    static func reasoning(baseURL: String, model: String, enabled: Bool = false) -> [String: Any] {
         let host = URLComponents(string: baseURL)?.host
         let name = model.lowercased()
         if host == "token-plan.cn-beijing.maas.aliyuncs.com", name == "qwen3.7-plus" {
-            return ["enable_thinking": false]
+            return ["enable_thinking": enabled]
         }
-        if host == "api.deepseek.com" { return ["thinking": ["type": "disabled"]] }
+        if host == "api.openai.com", name == "gpt-6-luna" { return ["reasoning_effort": enabled ? "medium" : "none"] }
+        if host == "api.deepseek.com" { return ["thinking": ["type": enabled ? "enabled" : "disabled"]] }
         if host == "open.bigmodel.cn" {
-            return ["glm-5.3", "glm-5.3-flash"].contains(name) ? ["reasoning_effort": "low"] : ["thinking": ["type": "disabled"]]
+            if ["glm-5.3", "glm-5.3-flash"].contains(name) { return enabled ? [:] : ["reasoning_effort": "low"] }
+            return ["thinking": ["type": enabled ? "enabled" : "disabled"]]
         }
         if ["dashscope.aliyuncs.com", "dashscope-intl.aliyuncs.com", "dashscope-us.aliyuncs.com"].contains(host ?? ""),
            !name.contains("thinking"), ["qwen3", "qwen-plus", "qwen-turbo", "deepseek-v3.1", "deepseek-v3.2", "deepseek-v4"].contains(where: { name.hasPrefix($0) }) {
-            return ["enable_thinking": false]
+            return ["enable_thinking": enabled]
         }
-        if host == "generativelanguage.googleapis.com", ["gemini-2.5-flash", "gemini-2.5-flash-lite"].contains(name) { return ["reasoning_effort": "none"] }
+        if host == "generativelanguage.googleapis.com", ["gemini-2.5-flash", "gemini-2.5-flash-lite"].contains(name) { return ["reasoning_effort": enabled ? "medium" : "none"] }
         return [:]
     }
     static func endpoint(_ base: String) -> URL? {
@@ -152,7 +154,15 @@ final class PolishClient: NSObject, URLSessionDataDelegate {
         if usingPlan {
             body = ["model": settings.polishChatGPTModel, "store": false, "stream": true,
                     "input": [["role": "developer", "content": prompt], ["role": "user", "content": text]]]
-        } else { body.merge(PolishPolicy.reasoning(baseURL: settings.polishBaseURL, model: settings.polishModel)) { _, new in new } }
+            if settings.polishChatGPTModel == "gpt-6-luna" {
+                body["reasoning"] = ["effort": settings.polishReasoningEnabled ? "medium" : "none"]
+            }
+        } else {
+            let parameters = PolishPolicy.reasoning(baseURL: settings.polishBaseURL, model: settings.polishModel,
+                                                   enabled: settings.polishReasoningEnabled)
+            if parameters["reasoning_effort"] as? String == "medium" { body.removeValue(forKey: "temperature") }
+            body.merge(parameters) { _, new in new }
+        }
         guard let data = try? JSONSerialization.data(withJSONObject: body) else { finish(nil, "request"); return }
         request.httpBody = data
         let config = (configuration?.copy() as? URLSessionConfiguration) ?? URLSessionConfiguration.ephemeral

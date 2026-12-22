@@ -95,6 +95,7 @@ settings.json
 /.midscene-omarchy/
 /.midscene-config/
 /tests/e2e/midscene_run/
+/tests/e2e/run-omarchy-midscene.local.sh
 /tests/e2e/node_modules/
 *.bak
 *.orig

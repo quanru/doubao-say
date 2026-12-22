@@ -1,13 +1,14 @@
 import json
 import os
 from pathlib import Path
+from queue import Queue
 import tempfile
 from threading import Event
 from unittest import TestCase
 from unittest.mock import Mock, patch
 
 from doubao_input.polish import (ApiKeyStore, PolishClient, PolishManager,
-                                 chat_completions_url, polish_prompt_for_text)
+                                 chat_completions_url, polish_prompt_for_text, request_polish)
 from doubao_input.settings import (DEFAULT_POLISH_PROMPT_EN,
                                    DEFAULT_POLISH_PROMPT_ZH, Settings)
 
@@ -145,6 +146,20 @@ class PolishTest(TestCase):
                         self.assertEqual(result, "polished")
                         self.assertEqual(seen, ["polished"] if streaming else [])
 
+    def test_deepseek_and_luna_reasoning_requests_follow_settings(self):
+        for url, model in (("https://api.deepseek.com", "deepseek-flash"), ("https://api.openai.com/v1", "gpt-6-luna")):
+            for enabled in (False, True):
+                settings = Settings(polish_base_url=url, polish_model=model, polish_reasoning_enabled=enabled)
+                response = Response(b'{"choices":[{"message":{"content":"done"}}]}')
+                with self.subTest(model=model, enabled=enabled), patch("doubao_input.polish.open_request", return_value=response) as call:
+                    request_polish(PolishClient(), settings, "synthetic", "text", "Polish")
+                    payload = json.loads(call.call_args.args[0].data)
+                    if model == "deepseek-flash":
+                        self.assertEqual(payload["thinking"]["type"], "enabled" if enabled else "disabled")
+                    else:
+                        self.assertEqual(payload["reasoning_effort"], "medium" if enabled else "none")
+                        self.assertEqual("temperature" in payload, not enabled)
+
     def test_polish_origin_policy_and_saved_key_scope(self):
         from doubao_input.settings import polish_origin
         for endpoint in ("http://localhost:8000/v1", "http://127.0.0.1/v1", "http://[::1]/v1"):
@@ -263,33 +278,32 @@ class PolishTest(TestCase):
         manager.close()
 
     def test_final_request_has_a_separate_lane_from_stale_preview(self):
-        dispatches = []
-        dispatched = Event()
+        dispatches = Queue()
+        preview_started = Event()
         release_preview = Event()
         client = Mock()
 
         def polish(text, **_kwargs):
             text = json.loads(text)["transcript"]
             if text == "preview":
-                release_preview.wait(2)
+                preview_started.set()
+                release_preview.wait()
             return text + " polished"
 
         client.polish.side_effect = polish
-        def dispatch(callback):
-            dispatches.append(callback)
-            dispatched.set()
+        manager = PolishManager(dispatches.put, client)
+        self.addCleanup(manager.close)
+        self.addCleanup(release_preview.set)
 
-        manager = PolishManager(dispatch, client)
         preview_done, final_done = Mock(), Mock()
         manager.start("preview", Settings(), "key", preview_done, speculative=True)
+        self.assertTrue(preview_started.wait(5), "preview did not reach the client")
         manager.start("final", Settings(), "key", final_done)
-        self.assertTrue(dispatched.wait(0.5),
-                        "final request was blocked by stale preview work")
-        dispatches.pop()()
+
+        # Final delivery must complete while the preview is still held.
+        dispatches.get(timeout=5)()
         final_done.assert_called_once_with("final polished", "")
         preview_done.assert_not_called()
-        release_preview.set()
-        manager.close()
 
     def test_polish_preferences_validate(self):
         Settings(polish_enabled=True).validate()

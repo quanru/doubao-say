@@ -69,6 +69,12 @@ class PolishSettings(Gtk.Box):
             "密钥仅当前用户可读，不写入诊断报告。"))
         self.api_rows.append(key_notice)
         self.details.append(key_notice)
+        self.reasoning = Gtk.Switch(active=settings.polish_reasoning_enabled)
+        self.details.append(preference_line(tr("Reasoning", "推理"), self.reasoning))
+        reasoning_hint = tr("Leave off for faster polishing.", "建议保持关闭，润色通常更快。")
+        self.details.append(setting_hint(reasoning_hint))
+        self.reasoning.update_property([Gtk.AccessibleProperty.DESCRIPTION], [reasoning_hint])
+        self.reasoning.connect("notify::active", self._queue_save)
         self.test_button = Gtk.Button(label=tr("Test endpoint", "测试接口"))
         self.test_button.connect("clicked", self._test_clicked)
         self.test_button.get_child().set_wrap(True)
@@ -89,6 +95,7 @@ class PolishSettings(Gtk.Box):
         help_content.append(self.reasoning_notice)
         self.base_url.connect("changed", self._update_reasoning_notice)
         self.model.connect("changed", self._update_reasoning_notice)
+        self.reasoning.connect("notify::active", self._update_reasoning_notice)
         self._update_reasoning_notice()
         help_expander = Gtk.Expander(label=tr("Model tips", "模型建议"))
         help_expander.set_child(help_content)
@@ -217,7 +224,8 @@ class PolishSettings(Gtk.Box):
 
     def _update_reasoning_notice(self, *_):
         try:
-            _, notice = reasoning_policy(self.base_url.get_text(), self.model.get_text())
+            _, notice = reasoning_policy(self.base_url.get_text(), self.model.get_text(),
+                                         enabled=self.reasoning.get_active())
         except ValueError:
             notice = tr("Enter a valid endpoint URL.", "请填写有效的接口地址。")
         self.reasoning_notice.set_text(notice)
@@ -234,7 +242,7 @@ class PolishSettings(Gtk.Box):
             fcitx_enabled=self.fcitx.get_active(),
             app_rules_enabled=self.rules_enabled.get_active(),
             app_rules=rules.get_text(rules.get_start_iter(), rules.get_end_iter(), True),
-            polish_enabled=self.enabled.get_active(),
+            polish_enabled=self.enabled.get_active(), polish_reasoning_enabled=self.reasoning.get_active(),
             polish_provider=self.provider.get_active_id(), polish_chatgpt_model=self.chatgpt.model,
             polish_base_url=self.base_url.get_text().strip(),
             polish_model=self.model.get_text().strip(),

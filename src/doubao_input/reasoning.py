@@ -4,12 +4,31 @@ from urllib.parse import urlsplit
 from doubao_input.i18n import tr
 
 
-def reasoning_policy(base_url, model):
+def reasoning_policy(base_url, model, *, enabled=False):
+    parameters, notice = _low_latency_policy(base_url, model)
+    if not enabled or not parameters:
+        return parameters, notice
+    if "enable_thinking" in parameters:
+        parameters = {"enable_thinking": True}
+    elif "thinking" in parameters:
+        parameters = {"thinking": {"type": "enabled"}}
+    elif parameters["reasoning_effort"] == "none":
+        parameters = {"reasoning_effort": "medium"}
+    else:
+        # A reasoning-only model can use its normal effort when allowed to think.
+        return {}, tr("Using the model's default reasoning effort.", "使用模型默认推理强度。")
+    return parameters, tr("Reasoning enabled for polishing.", "已启用润色推理。")
+
+
+def _low_latency_policy(base_url, model):
     host = urlsplit(base_url).hostname
     name = model.lower()
     if host == "token-plan.cn-beijing.maas.aliyuncs.com" and name == "qwen3.7-plus":
         return {"enable_thinking": False}, tr(
             "Thinking-off requested via Model Studio.", "通过百炼接口请求关闭思考。")
+    if host == "api.openai.com" and name == "gpt-6-luna":
+        return {"reasoning_effort": "none"}, tr(
+            "Thinking-off requested via OpenAI.", "通过 OpenAI 接口请求关闭思考。")
     if host == "api.deepseek.com":
         return {"thinking": {"type": "disabled"}}, tr(
             "Thinking-off requested via DeepSeek.", "通过 DeepSeek 接口请求关闭思考。")

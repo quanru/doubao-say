@@ -34,6 +34,9 @@ class ReasoningTest(TestCase):
 
     def test_provider_specific_parameters(self):
         pairs = [
+            ("https://api.openai.com/v1", "gpt-6-luna", {"reasoning_effort": "none"}),
+            ("https://api.openai.com/v1", "other-model", {}),
+            ("https://proxy.example/v1", "gpt-6-luna", {}),
             ("https://token-plan.cn-beijing.maas.aliyuncs.com/compatible-mode/v1", "qwen3.7-plus", {"enable_thinking": False}),
             ("https://token-plan.cn-beijing.maas.aliyuncs.com/compatible-mode/v1", "unknown", {}),
             ("https://proxy.example/v1", "qwen3.7-plus", {}),
