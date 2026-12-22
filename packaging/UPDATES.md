@@ -45,7 +45,7 @@ failures to move or launch restore it. Credentials remain in Keychain and
 preferences remain in UserDefaults. Application crashes after successful launch
 are not detected as installation failures.
 
-Build both CPU variants separately when distributing both:
+Build the Apple Silicon package:
 
 ```sh
 DOUBAO_MAC_ARCH=arm64 DOUBAO_CODESIGN_IDENTITY='<Developer ID Application identity>' \
@@ -54,7 +54,7 @@ python3 macos/package-dmg.py --arch arm64 --identity '<Developer ID Application 
   --key '<App Store Connect private key path>' --key-id '<key ID>' --issuer '<issuer UUID>'
 ```
 
-Repeat for `x86_64`. The package script produces a signed, notarized and stapled
+The package script produces a signed, notarized and stapled
 `Doubao-Say-<version>-macos-<arch>-<commit>.dmg` and its `.dmg.sha256` file.
 
 For each authorized stable release, include exactly one matching DMG for each
@@ -69,15 +69,15 @@ feed. Older 1.4.0 Mac previews can upgrade to it through a manual update check;
 subsequent releases must increment the version in every product version source.
 Release tags must point to the protected-main merge, and each DMG must be built
 from that same commit. Build and notarize the Mac artifacts before pushing the
-tag. After the Linux release workflow succeeds, upload both DMGs, merge their
+tag. After the Linux release workflow succeeds, upload the arm64 DMG, merge its
 `.dmg.sha256` lines into the published `SHA256SUMS` without removing Linux hashes,
 and verify the public latest-release endpoint and every download. This local
 signing/upload step uses publisher tools only; no signing key, Feishu credential
 or GitHub token belongs in application source or release artifacts.
 
-After uploading both Mac DMGs and the combined SHA256SUMS, publish the minimal
+After uploading the arm64 DMG and the combined SHA256SUMS, publish the minimal
 metadata using `python3 packaging/publish-update-feed.py --tag v<version>`. The
-command requires a public stable release, exactly one Mac DMG per architecture,
+command requires a public stable release, exactly one arm64 Mac DMG,
 all eight Linux archives, official asset URLs and matching checksum entries. It
 omits release body, uploader/account fields and credentials. Verify the public
 `releases/latest/download/update.json` URL and both update-source paths. Older
@@ -131,9 +131,7 @@ a team mismatch or failed notarization fail the job; no unsigned fallback app is
 uploaded. An always-run cleanup step removes the temporary keychain and credential
 files. Only the DMG, checksum and public provenance manifest are uploaded.
 
-The preview job builds both CPU variants. Download
-`Doubao-Say-macos-signed-preview-arm64` or
-`Doubao-Say-macos-signed-preview-x86_64` from the successful workflow run. The
+Download `Doubao-Say-macos-signed-preview-arm64` from the successful workflow run. The
 manifest records the exact source commit, architecture, bundle ID, signing
 requirement and artifact hash. Replacing an older ad-hoc or Apple Development
 build may require one final permission grant. Successive Developer ID previews

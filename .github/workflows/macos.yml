@@ -50,7 +50,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        arch: [arm64, x86_64]
+        arch: [arm64]
     env:
       DOUBAO_MAC_ARCH: ${{ matrix.arch }}
     runs-on: macos-latest

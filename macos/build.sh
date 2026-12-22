@@ -3,7 +3,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 if [[ "$(uname -s)" != Darwin ]]; then echo 'macOS with Xcode Command Line Tools is required.' >&2; exit 1; fi
 arch="${DOUBAO_MAC_ARCH:-$(uname -m)}"
-case "$arch" in arm64|x86_64) ;; *) echo 'Unsupported architecture' >&2; exit 1 ;; esac
+case "$arch" in arm64) ;; *) echo 'Unsupported architecture' >&2; exit 1 ;; esac
 # Pin local development signing so rebuilding does not silently change TCC identity.
 identity="${DOUBAO_CODESIGN_IDENTITY:-$(git config --local --get doubao.codesignIdentity || true)}"
 if [[ -z "$identity" ]]; then
