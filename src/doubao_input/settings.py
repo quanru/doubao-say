@@ -305,14 +305,15 @@ class Settings:
     reduced_motion: bool = False
     waveform_style: str = "bars"
     polish_enabled: bool = False
+    polish_reasoning_enabled: bool = False
     screen_context_enabled: bool = False
     fcitx_enabled: bool = False
     app_rules_enabled: bool = False
     app_rules: str = DEFAULT_RULES
     polish_provider: str = "api"
     polish_chatgpt_model: str = ""
-    polish_base_url: str = "https://api.openai.com/v1"
-    polish_model: str = "gpt-4o-mini"
+    polish_base_url: str = "https://api.deepseek.com"
+    polish_model: str = "deepseek-flash"
     polish_prompt_zh: str = DEFAULT_POLISH_PROMPT_ZH
     polish_prompt_en: str = DEFAULT_POLISH_PROMPT_EN
     onboarding_complete: bool = False
@@ -339,7 +340,7 @@ class Settings:
         if type(self.reduced_motion) is not bool or type(self.onboarding_complete) is not bool:
             raise ValueError("Invalid preference type")
         parse_rules(self.app_rules)
-        if any(type(value) is not bool for value in (self.polish_enabled, self.screen_context_enabled, self.fcitx_enabled, self.app_rules_enabled)):
+        if any(type(value) is not bool for value in (self.polish_enabled, self.polish_reasoning_enabled, self.screen_context_enabled, self.fcitx_enabled, self.app_rules_enabled)):
             raise ValueError(tr("Invalid polishing setting", "无效的润色设置"))
         if self.polish_provider not in ("api", "chatgpt"):
             raise ValueError(tr("Invalid polishing provider", "无效的润色服务"))
@@ -403,6 +404,10 @@ class Settings:
         if not path.exists():
             return cls.desktop_defaults()
         values = json.loads(path.read_text())
+        # Older partial settings relied on the previous endpoint/model defaults.
+        if values.get("polish_enabled") or "polish_base_url" in values or "polish_model" in values:
+            values.setdefault("polish_base_url", "https://api.openai.com/v1")
+            values.setdefault("polish_model", "gpt-4o-mini")
         # Removed experimental restoration setting; accept old files once and
         # omit the field on their next save.
         values.pop("polish_undo_modifier", None)
@@ -532,6 +537,7 @@ def merge_polishing(current: Settings, settings: Settings) -> Settings:
     """Keep edits on other pages when the polishing debounce fires."""
     return replace(current,
         polish_enabled=settings.polish_enabled,
+        polish_reasoning_enabled=settings.polish_reasoning_enabled,
         screen_context_enabled=settings.screen_context_enabled,
         fcitx_enabled=settings.fcitx_enabled,
         app_rules_enabled=settings.app_rules_enabled, app_rules=settings.app_rules,

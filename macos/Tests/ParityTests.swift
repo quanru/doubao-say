@@ -143,6 +143,15 @@ final class ParityTests: XCTestCase {
     }
     func testSettingsRejectInvalidModelsAndGestureThresholds() throws {
         var settings = MacSettings(); try settings.validate()
+        XCTAssertFalse(settings.polishEnabled)
+        XCTAssertFalse(settings.polishReasoningEnabled)
+        for enabled in [false, true] {
+            let params = PolishPolicy.reasoning(baseURL: settings.polishBaseURL, model: settings.polishModel, enabled: enabled)
+            XCTAssertEqual(params["thinking"] as? [String: String], ["type": enabled ? "enabled" : "disabled"])
+        }
+        XCTAssertEqual(settings.polishBaseURL, "https://api.deepseek.com")
+        XCTAssertEqual(settings.polishModel, "deepseek-flash")
+        XCTAssertEqual(PolishPolicy.reasoning(baseURL: "https://api.openai.com/v1", model: "gpt-6-luna")["reasoning_effort"] as? String, "none")
         settings.polishModel = "x\nsecret"; XCTAssertThrowsError(try settings.validate())
         settings = MacSettings(); settings.holdMilliseconds = 0; XCTAssertThrowsError(try settings.validate())
         settings = MacSettings(); settings.polishPromptEN = ""; XCTAssertThrowsError(try settings.validate())
@@ -158,6 +167,7 @@ final class ParityTests: XCTestCase {
             XCTAssertEqual(store.value.provider, .deepgram)
             XCTAssertEqual(store.value.holdMilliseconds, 500)
             XCTAssertEqual(store.value.polishModel, "my-model")
+            XCTAssertEqual(store.value.polishBaseURL, "https://api.openai.com/v1")
             XCTAssertTrue(store.value.polishEnabled)
             XCTAssertFalse(store.value.onboardingComplete)
             XCTAssertEqual(store.value.polishPromptZH, PolishDefaults.chinese)

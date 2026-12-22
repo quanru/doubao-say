@@ -197,7 +197,7 @@ class ChatGPTClient:
         with self._lock:
             self._usage_limited = False
 
-    def polish(self, text, *, model, prompt, timeout=5, on_progress=None, cancellation=None, **_):
+    def polish(self, text, *, model, prompt, timeout=5, on_progress=None, cancellation=None, reasoning_enabled=False, **_):
         cancellation = cancellation or RequestCancellation()
         cancellation.check()
         started = time.monotonic()
@@ -213,6 +213,8 @@ class ChatGPTClient:
             raise ValueError("Polishing exceeded 5 seconds")
         payload = {"model": model, "store": False, "stream": True,
                    "input": [{"role": "developer", "content": prompt}, {"role": "user", "content": text}]}
+        if model == "gpt-6-luna":
+            payload["reasoning"] = {"effort": "medium" if reasoning_enabled else "none"}
         req = request.Request(auth.RESOURCE + "/responses", data=json.dumps(payload).encode(),
             headers={"Authorization": "Bearer " + token, "Content-Type": "application/json"})
         with self._lock:

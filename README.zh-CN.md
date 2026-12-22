@@ -104,7 +104,8 @@ API Key 保存在 `~/.config/doubao-say/deepgram_api_key`（或对应的
 
 在「设置 → 语音润色」中开启润色，可配置 OpenAI 兼容的 Base URL、API Key、模型和
 中文与英文 Prompt；应用会根据每次转写的主要语言自动选择。内置 Prompt 会去除口水词、重复和口误，改善标点与结构，同时保留原意；用户可
-自行修改，也可一键恢复默认内容。
+自行修改，也可一键恢复默认内容。新配置默认选用 DeepSeek Flash，填入 DeepSeek API Key 后即可启用。
+「推理」默认关闭，建议保持关闭以加快润色。打开后，DeepSeek Flash 会启用思考，通过 ChatGPT 套餐或 OpenAI 官方 API 使用的 `gpt-6-luna` 会采用中等推理强度。
 
 Linux GTK 客户端也可将“润色服务”设为 **ChatGPT 套餐**。点击 **Continue with ChatGPT**，授权豆包说使用套餐，选择当前账号可用的模型后开启润色。同一面板提供账号切换、退出连接、模型刷新和“管理用量”。凭据保存在仅限当前用户读取的本机独立文件中，原有 API 地址、密钥和模型设置分别保留。它只负责文字润色，语音识别继续使用已选服务；连接、额度或续期异常仍按五秒上限回退原文。
 
@@ -126,7 +127,7 @@ ChatGPT 返回用量限制时，后续润色会暂停并使用原文。请打开
 不建议默认使用大型推理模型：润色总共只有五秒，超过上限就会使用原文。
 小模型也可能开启思考，名称带 Flash/Lite 不代表思考已经关闭，也不代表支持关闭。
 
-建议从以下官方接口配置开始：
+关闭润色推理时，以下模型使用对应的官方接口参数：
 
 | 模型 | Base URL | 自动思考控制 |
 | --- | --- | --- |
@@ -142,7 +143,7 @@ Gemini 2.5 Flash 也已适配自动关闭思考。参数说明见
 已验证的 `qwen3.7-plus` 在 `token-plan.cn-beijing.maas.aliyuncs.com` 接口也会请求 `enable_thinking: false`；其他 Token Plan 模型保留服务商默认值。参数说明见[阿里云文档](https://help.aliyun.com/zh/model-studio/qwen-code)。
 
 设置页会显示当前接口和模型的思考策略。自动适配依赖官方域名，而不只是模型名称。
-使用中转接口或尚未适配思考控制的服务商（包括 OpenAI、Claude、Grok）时，
+使用中转接口或尚未适配思考控制的服务商（如 Claude、Grok）时，
 请在服务商配置中确认关闭思考，或选择非推理模型；否则应用会沿用服务商默认值。
 当前 OpenAI 兼容客户端不支持 Claude 原生 API。
 

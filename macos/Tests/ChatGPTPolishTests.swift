@@ -4,6 +4,8 @@ import XCTest
 private final class PlanRequestFixture: URLProtocol {
     static var mode = "success"
     static var requests = 0
+    static var expectedModel = "synthetic-fast"
+    static var expectedEffort = "none"
     override class func canInit(with request: URLRequest) -> Bool { true }
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
     override func startLoading() {
@@ -20,7 +22,12 @@ private final class PlanRequestFixture: URLProtocol {
             }
         }
         if let payload = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
-            XCTAssertEqual(payload["model"] as? String, "synthetic-fast")
+            XCTAssertEqual(payload["model"] as? String, Self.expectedModel)
+            if Self.expectedModel == "gpt-6-luna" {
+                XCTAssertEqual(payload["reasoning"] as? [String: String], ["effort": Self.expectedEffort])
+            } else {
+                XCTAssertNil(payload["reasoning"])
+            }
             XCTAssertEqual(payload["store"] as? Bool, false); XCTAssertEqual(payload["stream"] as? Bool, true)
             XCTAssertNil(payload["messages"]); XCTAssertNil(payload["temperature"])
             XCTAssertEqual((payload["input"] as? [[String: Any]])?.first?["role"] as? String, "developer")
@@ -67,7 +74,15 @@ final class ChatGPTPolishTests: XCTestCase {
             }
         }
         PlanRequestFixture.requests = 0; PlanRequestFixture.mode = "success"
+        settings.polishChatGPTModel = "gpt-6-luna"
+        PlanRequestFixture.expectedModel = settings.polishChatGPTModel
         let completed = await request(); XCTAssertEqual(completed.0, "done"); XCTAssertNil(completed.1)
+        settings.polishReasoningEnabled = true
+        PlanRequestFixture.expectedEffort = "medium"
+        let withReasoning = await request(); XCTAssertEqual(withReasoning.0, "done")
+        PlanRequestFixture.expectedEffort = "none"
+        settings.polishChatGPTModel = "synthetic-fast"
+        PlanRequestFixture.expectedModel = settings.polishChatGPTModel
         PlanRequestFixture.mode = "incomplete"
         let incomplete = await request(); XCTAssertNil(incomplete.0); XCTAssertNotNil(incomplete.1)
         PlanRequestFixture.mode = "httpRateLimit"

@@ -90,13 +90,15 @@ class PolishClient:
         from doubao_input.chatgpt import chatgpt_client
         return chatgpt_client().polish(text, **options)
 
-    def polish(self, text, *, base_url, api_key, model, prompt, timeout=25,
+    def polish(self, text, *, base_url, api_key, model, prompt, timeout=25, reasoning_enabled=False,
                on_progress=None, cancellation=None):
         body = {"model": model, "temperature": 0.2,
             "messages": [{"role": "system", "content": prompt},
                          {"role": "user", "content": text}],
             "stream": bool(on_progress)}
-        parameters, _notice = reasoning_policy(base_url, model)
+        parameters, _notice = reasoning_policy(base_url, model, enabled=reasoning_enabled)
+        if parameters.get("reasoning_effort") == "medium":
+            body.pop("temperature")
         body.update(parameters)
         payload = json.dumps(body, ensure_ascii=False).encode()
         req = request.Request(chat_completions_url(base_url), data=payload,
@@ -179,6 +181,7 @@ def selected_credential(settings, api_key=None):
 
 def request_polish(client, settings, key, text, prompt, **options):
     """Route every feature through the same selected model and credential type."""
+    options["reasoning_enabled"] = settings.polish_reasoning_enabled
     if settings.polish_provider == "chatgpt":
         return client.polish_chatgpt(text, model=settings.polish_chatgpt_model, prompt=prompt, **options)
     if settings.polish_provider != "api" or not key or key == "chatgpt-plan":

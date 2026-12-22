@@ -130,10 +130,27 @@ class SettingsTest(unittest.TestCase):
                 with self.subTest(invalid=invalid), self.assertRaises(ValueError):
                     Settings(input_method=invalid).validate()
 
+    def test_partial_legacy_polishing_settings_keep_their_destination(self):
+        with tempfile.TemporaryDirectory() as root, patch.dict("os.environ", {"XDG_CONFIG_HOME": root}):
+            path = Path(root) / "doubao-say/settings.json"
+            path.parent.mkdir()
+            path.write_text(json.dumps({"polish_model": "my-model"}))
+            settings = Settings.load()
+            self.assertEqual(settings.polish_base_url, "https://api.openai.com/v1")
+            self.assertFalse(settings.polish_reasoning_enabled)
+            settings.polish_reasoning_enabled = True
+            settings.save()
+            self.assertTrue(Settings.load().polish_reasoning_enabled)
+            path.write_text(json.dumps({"polish_base_url": "https://example.invalid/v1"}))
+            self.assertEqual(Settings.load().polish_model, "gpt-4o-mini")
+
     def test_defaults(self):
         settings = Settings()
         settings.validate()
         self.assertEqual(settings.asr_provider, "doubao")
+        self.assertEqual((settings.polish_provider, settings.polish_base_url, settings.polish_model),
+                         ("api", "https://api.deepseek.com", "deepseek-flash"))
+        self.assertFalse(settings.polish_enabled)
         self.assertEqual(
             (settings.vibekey_record_key, settings.vibekey_enter_key,
              settings.vibekey_cancel_key, settings.vibekey_clockwise_key,
