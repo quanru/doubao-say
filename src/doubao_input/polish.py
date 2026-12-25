@@ -17,6 +17,7 @@ from doubao_input.english_spelling import english_hints, restore_spelling
 from doubao_input.settings import config_dir, polish_origin, write_atomic
 from doubao_input.spelling_candidates import candidate_prompt
 from doubao_input.protected_text import release_spelling
+from doubao_input.product_vocabulary import product_prompt
 from doubao_input.reasoning import reasoning_policy
 from doubao_input.polish_transport import RequestCancellation, open_request
 
@@ -40,6 +41,7 @@ def prepare_dictation(text, settings):
         manual, corrections = store.words(), store.corrections()
         prompt = correction_prompt(vocabulary_prompt(prompt, manual), text, corrections)
         prompt = candidate_prompt(prompt, text, manual)
+        prompt = product_prompt(prompt, text, manual, corrections)
         if settings.fcitx_enabled:
             from doubao_input.fcitx import LIMIT, spelling_prompt
             if re.search("[A-Za-z]", text):

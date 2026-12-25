@@ -190,6 +190,11 @@ final class PersonalDataStore {
         }
     }
     func forgetCorrection(_ id: String) throws { try database { _ = try query($0, "DELETE FROM corrections WHERE key=?", [id]) } }
+    func sessionWords() throws -> [String] {
+        let personal = try recognitionWords()
+        let defaults = PersonalCorrections.available(personal, try corrections()).map { $0.0 }
+        return Array((personal + defaults).prefix(200))
+    }
     func recognitionWords() throws -> [String] {
         var seen = Set<String>()
         return Array((try corrections().map(\.corrected) + words()).filter { seen.insert($0.lowercased()).inserted }.prefix(200))

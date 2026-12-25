@@ -398,6 +398,8 @@ subset as session hotwords, prioritizing spellings you explicitly confirmed.
 The vocabulary page previews the actual subset. Doubao Web and other engines use
 this list only as context during AI polishing. This does not retrain the model.
 
+Linux and macOS include 14 common product names. Volcengine fills unused hotword space with names such as GitHub, DeepSeek, Mac mini and ChatGPT. Polishing receives matching spelling hints only. These defaults do not modify your personal dictionary.
+
 Linux microphone dictation uses a 140–280 ms tail after release based on recent audio levels. With standby
 already enabled, the microphone keeps up to 300 ms of recent audio in memory
 before activation. Radio input uses its own timing.

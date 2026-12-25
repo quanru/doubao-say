@@ -8,6 +8,51 @@ struct ConfirmedCorrection: Identifiable {
 }
 
 enum PersonalCorrections {
+    static let products: [(String, [String])] = [
+        ("GitHub", ["Git Hub"]),
+        ("DeepSeek", ["Deep Seek", "Deep Sick"]),
+        ("Mac mini", ["Mac 迷你", "Mac迷你", "Macmini"]),
+        ("ChatGPT", ["Chat GPT", "Chat G P T"]),
+        ("OpenAI", ["Open AI"]),
+        ("VS Code", ["VSCode"]),
+        ("Docker", []),
+        ("Python", []),
+        ("Linux", []),
+        ("Omarchy", []),
+        ("macOS", ["Mac OS"]),
+        ("iPhone", []),
+        ("Android", []),
+        ("Windows", []),
+    ]
+
+    static func available(_ words: [String], _ corrections: [ConfirmedCorrection]) -> [(String, [String])] {
+        func key(_ term: String) -> String { term.lowercased().filter { !$0.isWhitespace } }
+        let reserved = Set((words + corrections.flatMap { [$0.recognized, $0.corrected] }).map(key))
+        return products.filter { name, aliases in
+            !([name] + aliases).contains { reserved.contains(key($0)) }
+        }
+    }
+
+    static func productPrompt(_ prompt: String, text: String, words: [String], corrections: [ConfirmedCorrection]) -> String {
+        guard !text.contains("`"), !text.contains("://") else { return prompt }
+        var hints: [String: String] = [:]
+        for (name, aliases) in available(words, corrections) {
+            for term in [name] + aliases {
+                let pattern = #"(?<![A-Za-z0-9_@./+#=-])"# + NSRegularExpression.escapedPattern(for: term)
+                    + #"(?![A-Za-z0-9_@/+#=-]|\.[A-Za-z0-9])"#
+                if let range = text.range(of: pattern, options: [.regularExpression, .caseInsensitive]),
+                   String(text[range]) != name {
+                    hints[String(text[range])] = name
+                    break
+                }
+            }
+        }
+        guard !hints.isEmpty, let data = try? JSONEncoder().encode(hints),
+              let json = String(data: data, encoding: .utf8) else { return prompt }
+        return prompt + "\nOptional product spellings, only in clear product context. Preserve code, URLs and personal preferences.\n" + json
+    }
+
+
     static func match(_ term: String, in text: String) -> NSRange? {
         guard let first = term.first, let last = term.last else { return nil }
         let ascii = CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789")

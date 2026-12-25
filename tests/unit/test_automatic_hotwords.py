@@ -58,7 +58,7 @@ class AutomaticHotwordTests(unittest.TestCase):
         self.store.set_auto_hotwords(True)
         self.record("Midscene")
         with patch("doubao_input.personal.PersonalStore", return_value=self.store):
-            for expected in (["Midscene"], ["Omarchy", "Midscene"], []):
+            for expected in (["Midscene"], ["Vibelet", "Midscene"], []):
                 socket = FakeSocket()
                 client = VolcengineASRClient(lambda *args, **kwargs: socket)
                 self.addCleanup(client.disconnect)
@@ -72,9 +72,13 @@ class AutomaticHotwordTests(unittest.TestCase):
                 client.disconnect()
                 request = json.loads(gzip.decompress(socket.sent[0][12:]))["request"]
                 context = request.get("corpus", {}).get("context", '{"hotwords":[]}')
-                self.assertEqual([item["word"] for item in json.loads(context)["hotwords"]], expected)
+                from doubao_input.product_vocabulary import PRODUCTS
+                sent = [item["word"] for item in json.loads(context)["hotwords"]]
+                self.assertEqual(sent[:len(expected)], expected)
+                self.assertEqual([w for w in sent if w not in PRODUCTS], expected)
+                self.assertEqual(sent[len(expected)], "GitHub")
                 if len(expected) == 1:
-                    self.record("Omarchy")
+                    self.record("Vibelet")
                 else:
                     self.store.set_auto_hotwords(False)
 

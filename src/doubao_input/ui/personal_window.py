@@ -405,7 +405,8 @@ class PersonalWindow:
 
         def load():
             try:
-                context = hotword_context(self.store.recognition_words())
+                from doubao_input.product_vocabulary import session_words
+                context = hotword_context(session_words(self.store))
                 words = [item["word"] for item in json.loads(context)["hotwords"]] if context else []
             except Exception:
                 words = [tr("Preview unavailable", "预览不可用")]

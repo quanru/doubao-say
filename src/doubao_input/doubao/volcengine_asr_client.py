@@ -134,7 +134,8 @@ class VolcengineASRClient:
                 if self._hotwords is None:
                     from doubao_input.personal import PersonalStore
                     try:
-                        words = PersonalStore().recognition_words()
+                        from doubao_input.product_vocabulary import session_words
+                        words = session_words(PersonalStore())
                     except (OSError, ValueError, sqlite3.Error):
                         words = []
                 else:

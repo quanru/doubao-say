@@ -111,8 +111,14 @@ final class PolishClient: NSObject, URLSessionDataDelegate {
         startedAt = ProcessInfo.processInfo.systemUptime
         usingPlan = settings.polishProvider == "chatgpt"
         let basePrompt = PolishPolicy.prompt(text: text, chinese: settings.polishPromptZH, english: settings.polishPromptEN)
-        let prompt = personalize ? PersonalVocabulary.prompt(basePrompt, words: (try? PersonalDataStore.shared.words()) ?? []) : basePrompt
-        var contextualPrompt = personalize ? PersonalCorrections.prompt(prompt, text: text, corrections: (try? PersonalDataStore.shared.corrections()) ?? []) : prompt
+        var contextualPrompt = basePrompt
+        if personalize {
+            let words = (try? PersonalDataStore.shared.words()) ?? []
+            let corrections = (try? PersonalDataStore.shared.corrections()) ?? []
+            let prompt = PersonalVocabulary.prompt(basePrompt, words: words)
+            let personal = PersonalCorrections.prompt(prompt, text: text, corrections: corrections)
+            contextualPrompt = PersonalCorrections.productPrompt(personal, text: text, words: words, corrections: corrections)
+        }
         var input = text
         if personalize, settings.screenContextEnabled, !screenContext.isEmpty,
            let data = try? JSONEncoder().encode(["transcript": text, "screen_text": screenContext]),
