@@ -1,3 +1,10 @@
+doubao-say (1.13.0-1) noble; urgency=medium
+
+  * Adapt microphone timing and guard technical dictation during polishing.
+  * Add product spellings, phrase learning and quality comparisons.
+
+ -- quanru <quanruzhuoxiu@gmail.com>  Fri, 25 Dec 2026 22:59:52 +0800
+
 doubao-say (1.12.0-1) noble; urgency=medium
 
   * Rank personal hotwords and add opt-in dictation review and correction learning.
