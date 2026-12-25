@@ -30,7 +30,8 @@ logger = logging.getLogger(__name__)
 class AudioCapture:
     """Captures microphone audio at 16kHz mono Int16 PCM."""
 
-    def __init__(self, on_rms=None) -> None:
+    def __init__(self, on_rms=None, *, blocksize=AUDIO_BLOCKSIZE) -> None:
+        self._blocksize = blocksize
         self._stream: Any | None = None
         self._on_audio_data = None  # callback: (bytes) -> None
         self._on_rms = None        # callback: (float in [0,1]) -> None
@@ -81,7 +82,7 @@ class AudioCapture:
             samplerate=AUDIO_SAMPLE_RATE,
             channels=AUDIO_CHANNELS,
             dtype="int16",
-            blocksize=AUDIO_BLOCKSIZE,
+            blocksize=self._blocksize,
             callback=self._audio_callback,
             latency="low",
         )
@@ -175,12 +176,12 @@ class AudioCapture:
                     ready, _, _ = select.select([process.stdout], [], [], 0.1)
                     if not ready:
                         continue
-                    data = os.read(process.stdout.fileno(), AUDIO_BLOCKSIZE * 2)
+                    data = os.read(process.stdout.fileno(), self._blocksize * 2)
                     if not data:
                         report_failure(RuntimeError("PipeWire audio stream ended"))
                         break
                     pending += data
-                    block_bytes = AUDIO_BLOCKSIZE * 2
+                    block_bytes = self._blocksize * 2
                     while len(pending) >= block_bytes:
                         data, pending = pending[:block_bytes], pending[block_bytes:]
                         emit(data)
@@ -209,7 +210,7 @@ class AudioCapture:
             on_audio_data(data)
         if on_rms:
             # RMS in [0,1], normalized by 32768.
-            # Compute on int16 view (cheap, ~256ms chunks at 16kHz).
+            # Compute on int16 view (64 ms for dictation).
             try:
                 import array
                 a = array.array("h")
@@ -245,7 +246,7 @@ class StandbyMicrophone:
     """Keep one input stream open and retain up to 300 ms of idle PCM."""
 
     def __init__(self, device, on_rms):
-        self._input = AudioCapture()
+        self._input = AudioCapture(blocksize=1024)
         self._input.device = device
         self._default_rms = on_rms
         self._lock = threading.Lock()

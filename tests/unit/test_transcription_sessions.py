@@ -23,6 +23,25 @@ class TranscriptionSessionTest(TestCase):
         manager._complete_transcription.assert_called_once()
         self.assertEqual(manager.app_state.transcription_text, "让我们测试一下语音输入的效果")
 
+    def test_dynamic_tail_keeps_short_words_and_excludes_radio(self):
+        for levels, expected in [([.03], 280), ([.001] * 12, 140), ([.016] * 20, 200)]:
+            manager = self.manager()
+            manager.tail_ms = 200
+            manager.adaptive_tail = True
+            for value in levels:
+                manager.levels.observe(value)
+            manager._later = Mock()
+            manager._stop_recording()
+            manager._later.assert_called_once_with(expected, manager._finish_capture)
+            manager.audio_capture.finish.assert_not_called()
+        radio = self.manager()
+        radio._external = True
+        radio.adaptive_tail = True
+        radio.tail_ms = 200
+        radio._later = Mock()
+        radio._stop_recording()
+        radio.audio_capture.finish.assert_called_once()
+
     def test_tail_waits_for_audio_and_cancel_invalidates_timer(self):
         manager = self.manager()
         manager.tail_ms = 200

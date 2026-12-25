@@ -256,3 +256,13 @@ service and model. Record sample counts and P95 separately for original, cached
 and ordinary polished output. Initial experimental targets are 100 ms to first
 audio, 500 ms to first text, 800 ms after stop without polishing or with a cached
 result, and 2 s for ordinary polishing. These are targets pending device tests.
+
+### Offline dictation comparison
+
+Run `PYTHONPATH=src .venv/bin/python -m tests.manual.voice_quality < samples.jsonl`
+on private, manually corrected samples outside the checkout. Each line looks like
+`{"reference":"发布 v1.12.0","asr":"发布 v1.12.0","output":"发布 v1.1.20","latency_ms":420}`.
+Latency from release to delivery is optional. Compare identical samples across
+builds. Counts summarize edits, literal mismatches, potential changes of fact
+(including negation) and nearest-rank latency percentiles. These are heuristics,
+not a semantic accuracy score. No recordings are read or sent.

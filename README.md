@@ -398,7 +398,7 @@ subset as session hotwords, prioritizing spellings you explicitly confirmed.
 The vocabulary page previews the actual subset. Doubao Web and other engines use
 this list only as context during AI polishing. This does not retrain the model.
 
-Linux microphone dictation includes a 200 ms tail after release. With standby
+Linux microphone dictation uses a 140–280 ms tail after release based on recent audio levels. With standby
 already enabled, the microphone keeps up to 300 ms of recent audio in memory
 before activation. Radio input uses its own timing.
 
@@ -407,7 +407,13 @@ Enable session-only review before recording to keep the latest short microphone
 clip (up to 30 seconds) in memory. Review sends it to Volcengine again without
 hotwords and may incur charges. Correct the text and compare character edits
 against recognition, output and review. With history enabled, optional learning
-saves a single-word replacement when you copy or retry from this editor.
+saves single-word changes, including some one-character insertions or deletions
+anchored to a short Chinese phrase, when you copy or retry from this editor.
+
+Polishing can suggest similar English spellings and, with ICU uconv, similar
+Chinese pronunciations from your manual vocabulary. These are hints only.
+Changes to protected literals or negation patterns can trigger fallback to
+the transcript. [Evaluate corrected samples offline](tests/README.md#offline-dictation-comparison).
 
 On Linux, when the list exceeds the request budget, the last 64 sent or attempted
 dictations help rank saved terms within each priority group. Repeated polishing

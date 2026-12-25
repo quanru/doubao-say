@@ -3,6 +3,8 @@ from difflib import SequenceMatcher
 import re
 from threading import Event
 
+from doubao_input.protected_text import same_facts
+
 from doubao_input.doubao.volcengine_asr_client import VolcengineASRClient
 from doubao_input.doubao.volcengine_credentials import VolcengineCredentialsStore
 
@@ -38,6 +40,26 @@ def replay(pcm):
         client.disconnect()
 
 
+def _phrase_edit(before, left, right, i, j, k, end):
+    """Anchor one inserted/deleted Han character to a short, unique phrase."""
+    delta = left[i:j] + right[k:end]
+    han = re.compile("[一-鿿]")
+    if len(delta) != 1 or not han.fullmatch(delta[0]) or delta[0] in "的了啊吗呢吧呀在是和也就都把将会要再先已":
+        return None
+    # Prefer a following bigram for missing prefixes, e.g. 入框 -> 输入框.
+    lo, hi = i, j
+    while hi < len(left) and hi - j < 2 and han.fullmatch(left[hi]):
+        hi += 1
+    while lo and i - lo < 2 and hi - j < 2 and han.fullmatch(left[lo-1]):
+        lo -= 1
+    source = "".join(left[lo:hi])
+    target = "".join(right[k-(i-lo):end+(hi-j)])
+    if min(len(source), len(target)) < 2 or before.count(source) != 1:
+        return None
+    start = len("".join(left[:lo]))
+    return source, target, (start, start + len(source))
+
+
 def single_edit(before, after):
     """Only learn a single word replacement, never a rewritten sentence."""
     if not before or before == after or max(len(before), len(after)) > 512:
@@ -46,9 +68,11 @@ def single_edit(before, after):
     left, right = (re.findall(tokens, text, re.S) for text in (before, after))
     changes = [op for op in SequenceMatcher(None, left, right, autojunk=False).get_opcodes()
                if op[0] != "equal"]
-    if len(changes) != 1 or changes[0][0] != "replace":
+    if len(changes) != 1 or not same_facts(before, after):
         return None
-    _, i, j, k, end = changes[0]
+    action, i, j, k, end = changes[0]
+    if action != "replace":
+        return _phrase_edit(before, left, right, i, j, k, end)
     source, target = "".join(left[i:j]), "".join(right[k:end])
     if not all(re.fullmatch(r"[\w-]{2,24}", term) and not term.isnumeric()
                for term in (source, target)):
@@ -71,4 +95,4 @@ def edit_distance(reference, candidate):
         for j, b in enumerate(right, 1):
             row.append(min(row[-1] + 1, costs[j] + 1, costs[j-1] + (a != b)))
         costs = row
-    return costs[-1]
+    return max(costs[-1], int(not same_facts(reference, candidate)))
