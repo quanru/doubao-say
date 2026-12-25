@@ -415,6 +415,14 @@ Chinese pronunciations from your manual vocabulary. These are hints only.
 Changes to protected literals or negation patterns can trigger fallback to
 the transcript. [Evaluate corrected samples offline](tests/README.md#offline-dictation-comparison).
 
+With history enabled, **Remember edited phrases** saves up to four changed
+short Chinese or mixed-language clauses per dictation. Keep punctuation intact.
+Only exact matches from the latest 100 saved entries are applied before
+polishing. The provider receives the corrected text. Pause history to suspend
+reuse or clear it to forget. The history summary compares original and delivered
+text to your edits in the first 100 displayed rows, including partial corrections.
+
+
 On Linux, when the list exceeds the request budget, the last 64 sent or attempted
 dictations help rank saved terms within each priority group. Repeated polishing
 edits can promote existing terms without replacing text. Pausing history disables

@@ -234,9 +234,15 @@ class PolishManager:
             self._dispatch(deliver_progress)
 
         session = None if probe else self.context.session
-        def run():
+        def run(text=text):
             if token.is_set():
                 raise ValueError("Polishing cancelled")
+            if not probe:
+                from doubao_input.personal import PersonalStore
+                try:
+                    text = PersonalStore().corrected_phrases(text)
+                except (OSError, ValueError, sqlite3.Error):
+                    pass
             if probe:
                 prompt, english = "Return the supplied test sentence.", {}
             else:

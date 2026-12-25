@@ -96,3 +96,54 @@ def edit_distance(reference, candidate):
             row.append(min(row[-1] + 1, costs[j] + 1, costs[j-1] + (a != b)))
         costs = row
     return max(costs[-1], int(not same_facts(reference, candidate)))
+
+
+_CLAUSE = re.compile(r"([^，。！？,;；?!\n]+)")
+
+
+def phrase_pairs(output, reference):
+    """Learn only complete, unambiguous short clauses, with unchanged separators."""
+    if not output or max(len(output), len(reference)) > 512:
+        return []
+    if any(mark in output + reference for mark in ("`", "://", "\n")):
+        return []
+    left, right = _CLAUSE.split(output), _CLAUSE.split(reference)
+    if left[::2] != right[::2]:
+        return []
+    sources = [part.strip() for part in left[1::2]]
+    pairs = []
+    for source, target in zip(sources, right[1::2]):
+        target = target.strip()
+        if source == target:
+            continue
+        if (sources.count(source) != 1 or min(len(source), len(target)) < 4
+                or max(len(source), len(target)) > 80
+                or not re.search("[一-鿿]", source)
+                or SequenceMatcher(None, source, target).ratio() < 0.55):
+            return []
+        pairs.append((source, target))
+    return pairs if len(pairs) <= 4 else []
+
+
+def apply_phrases(text, pairs):
+    if not pairs or len(text) > 512 or any(mark in text for mark in ("`", "://", "\n")):
+        return text
+    parts = _CLAUSE.split(text)
+    for i in range(1, len(parts), 2):
+        key = parts[i].strip()
+        if key in pairs:
+            parts[i] = parts[i].replace(key, pairs[key], 1)
+    return "".join(parts)
+
+
+def comparison_totals(rows):
+    samples = original = delivered = 0
+    for row in rows:
+        if not row["confirmed"]:
+            continue
+        distances = [edit_distance(row["confirmed"], row[field]) for field in ("original", "output")]
+        if None not in distances:
+            samples += 1
+            original += distances[0]
+            delivered += distances[1]
+    return samples, original, delivered
