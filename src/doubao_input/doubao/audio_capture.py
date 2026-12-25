@@ -16,6 +16,7 @@ import logging
 import threading
 import os
 import select
+import time
 from doubao_input.doubao.host_tools import has_tool
 import subprocess
 from typing import Any
@@ -241,7 +242,7 @@ class AudioCapture:
 
 
 class StandbyMicrophone:
-    """Keep one input stream open and retain only its latest idle PCM block."""
+    """Keep one input stream open and retain up to 300 ms of idle PCM."""
 
     def __init__(self, device, on_rms):
         self._input = AudioCapture()
@@ -250,6 +251,7 @@ class StandbyMicrophone:
         self._lock = threading.Lock()
         self._callbacks = None
         self._latest = b""
+        self._last_idle = 0.0
         self._warm()
 
     @property
@@ -279,7 +281,11 @@ class StandbyMicrophone:
     def _receive(self, data):
         with self._lock:
             if self._callbacks is None:
-                self._latest = bytes(data)
+                now = time.monotonic()
+                if now - self._last_idle > 0.5:
+                    self._latest = b""
+                self._last_idle = now
+                self._latest = (self._latest + bytes(data))[-(AUDIO_SAMPLE_RATE * 2 * 300 // 1000):]
             else:
                 audio, rms, _ = self._callbacks
                 AudioCapture._dispatch_audio(data, audio, rms)
@@ -297,9 +303,9 @@ class StandbyMicrophone:
         with self._lock:
             if self._callbacks is None:
                 self._callbacks = (on_audio_data, self._default_rms if on_rms is None else on_rms, on_error)
-                if self._latest:
+                if self._latest and time.monotonic() - self._last_idle <= 0.5:
                     on_audio_data(self._latest)
-                    self._latest = b""
+                self._latest = b""
 
     def stop(self):
         with self._lock:

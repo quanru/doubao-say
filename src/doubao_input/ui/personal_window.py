@@ -1,6 +1,7 @@
 """Personal vocabulary, recent recovery and the local 30-day input ledger."""
 from datetime import datetime
 import json
+import sqlite3
 from threading import Thread
 
 from gi.repository import Gdk, GLib, Gtk
@@ -68,8 +69,91 @@ class PersonalWindow:
     def set_recent(self, text, status=None):
         if self.window:
             self.recent_editor.get_buffer().set_text(text)
+            self.update_review()
             if status is not None:
                 self.recent_status.set_text(status)
+
+    def toggle_review(self, button):
+        self.recent.review_enabled = button.get_active()
+        if not self.recent.review_enabled:
+            self.recent.audio = b""
+            self.recent.alternative = ""
+        self.update_review()
+
+    def update_review(self):
+        recent = self.recent
+        self.review_button.set_sensitive(bool(recent.audio) and not getattr(self, "reviewing", False))
+        lines = []
+        if recent.audio_counts:
+            received, sent = recent.audio_counts
+            lines.append(tr("Captured / sent / gap (ms)", "采集 / 已发送 / 差值（毫秒）")
+                         + f"  {received/32:.1f} / {sent/32:.1f} / {(received-sent)/32:.1f}")
+        if recent.alternative:
+            lines.append(tr("Review  ", "复核结果  ") + recent.alternative)
+        self.review_label.set_text("\n".join(lines))
+
+    def review_audio(self):
+        from doubao_input.voice_review import replay
+        audio = self.recent.audio
+        if not audio or getattr(self, "reviewing", False):
+            return
+        self.reviewing = True
+        self.review_button.set_sensitive(False)
+        self.review_label.set_text(tr("Reviewing…", "正在复核…"))
+
+        def finish(text):
+            self.reviewing = False
+            if audio is self.recent.audio:
+                self.recent.alternative = text
+            if self.window:
+                self.update_review()
+                if not text and audio is self.recent.audio:
+                    self.review_label.set_text(tr("Review failed", "复核失败"))
+
+        def run():
+            try:
+                text = replay(audio)
+            except Exception:
+                text = ""
+            GLib.idle_add(finish, text)
+
+        Thread(target=run, daemon=True).start()
+
+    def evaluate(self):
+        from doubao_input.voice_review import edit_distance
+        values = []
+        for label, text in ((tr("ASR", "识别"), self.recent.original),
+                            (tr("Output", "上屏"), self.recent.delivered),
+                            (tr("Review", "复核"), self.recent.alternative)):
+            if text:
+                distance = edit_distance(self.recent.text, text)
+                if distance is not None:
+                    values.append(f"{label} {distance}")
+        self.recent_status.set_text(tr("Character edits  ", "字符差异数  ") + " · ".join(values)
+                                    if values else tr("Edit a short dictation first", "请先校正一条短听写"))
+
+    def learn_recent(self):
+        from doubao_input.voice_review import single_edit
+        recent = self.recent
+        if not recent.learn_edits or not recent.history_id:
+            return
+        edit = single_edit(recent.delivered, recent.text)
+        if edit:
+            try:
+                if self.store.enabled():
+                    self.store.confirm_correction(recent.history_id, *edit)
+                    recent.history_id = None
+                    self.refresh_hotwords()
+            except (OSError, ValueError, sqlite3.Error):
+                self.recent_status.set_text(tr("Could not learn this edit", "未能记住这次修改"))
+
+    def copy_recent(self):
+        Gdk.Display.get_default().get_clipboard().set(self.text(self.recent_editor))
+        self.learn_recent()
+
+    def retry_recent(self):
+        self.learn_recent()
+        self.retry()
 
     def select(self, index):
         self.notebook.set_current_page(index)
@@ -85,7 +169,7 @@ class PersonalWindow:
         notebook = Gtk.Notebook(vexpand=True)
         self.notebook = notebook
         outer.append(notebook)
-        recent = self.page(notebook, tr("Recent text", "最近文字"))
+        recent = self.page(notebook, tr("Recent text", "最近文字"), scroll=True)
         recent.append(self.label(tr("Edit the latest text before copying or retrying.", "可编辑最近文字，再复制或重试输入。")))
         self.recent_editor, scroll = self.editor()
         self.recent_editor.get_buffer().connect("changed", lambda buffer: setattr(self.recent, "text", self.text(self.recent_editor)))
@@ -93,9 +177,33 @@ class PersonalWindow:
         self.recent_status = self.label("")
         recent.append(self.recent_status)
         buttons = Gtk.Box(spacing=8)
-        self.button(buttons, tr("Copy", "复制"), lambda: Gdk.Display.get_default().get_clipboard().set(self.text(self.recent_editor)))
-        self.button(buttons, tr("Retry in 3 seconds", "三秒后重试"), self.retry)
+        self.button(buttons, tr("Copy", "复制"), self.copy_recent)
+        self.button(buttons, tr("Retry in 3 seconds", "三秒后重试"), self.retry_recent)
         recent.append(buttons)
+        learn = Gtk.CheckButton(label=tr("Learn single-word edits on copy or retry this session",
+                                        "本次运行中，复制或重试时学习单个词的修改"))
+        learn.set_active(self.recent.learn_edits)
+        learn.connect("toggled", lambda button: setattr(self.recent, "learn_edits", button.get_active()))
+        recent.append(learn)
+        recent.append(self.label(tr(
+            "With history on, saved edits can send terms to Volcengine and matching context to your polishing provider.",
+            "开启历史后，记住的纠正词可发给火山引擎，匹配的上下文可发给润色服务。")))
+        retain = Gtk.CheckButton(label=tr("Keep the next and subsequent short recordings in memory this session",
+                                         "本次运行中，从下一次起在内存保留最近一条短录音"))
+        retain.set_active(self.recent.review_enabled)
+        retain.connect("toggled", self.toggle_review)
+        recent.append(retain)
+        recent.append(self.label(tr(
+            "Volcengine only, up to 30 seconds. Review resends audio without hotwords and may incur charges.",
+            "仅火山引擎，限 30 秒。复核会将原音再次发给火山引擎，不带热词，可能产生费用。")))
+        actions = Gtk.Box(spacing=8)
+        self.review_button = self.button(actions, tr("Review audio", "原音复核"), self.review_audio)
+        self.button(actions, tr("Compare with edited text", "以编辑结果评测"), self.evaluate)
+        recent.append(actions)
+        self.review_label = self.label("")
+        self.review_label.set_selectable(True)
+        recent.append(self.review_label)
+        self.update_review()
 
         vocabulary = self.page(notebook, tr("Personal vocabulary", "个人词汇"), scroll=True)
         vocabulary.append(self.label(tr("One term per line. Volcengine receives a short hotword list, confirmed spellings first. Recent dictations help rank saved words while history is on. Other services use terms only for polishing.", "每行一词。火山引擎会接收部分热词，已确认的词优先。开启历史记录后，按近期听写动态排序。其他服务仅在润色时参考。")))
@@ -313,6 +421,7 @@ class PersonalWindow:
             self.feedback.set_text(tr("Could not remove correction memory.", "无法删除纠错记忆。"))
 
     def use_recent(self, text):
+        self.recent.reset_review()
         self.set_recent(text, "")
         self.select(0)
 

@@ -26,6 +26,9 @@ MAX_PENDING_BYTES = 1024 * 1024
 class _Session:
     audio: deque = field(default_factory=deque)
     pending_bytes: int = 0
+    received_bytes: int = 0
+    sent_bytes: int = 0
+    review: bytearray | None = None
     sending: bool = False
     accepting: bool = True
     connected: bool = False
@@ -192,6 +195,8 @@ class VolcengineASRClient:
                     break
                 try:
                     await websocket.send(audio_request(sequence, chunk, last=last))
+                    with self._lock:
+                        session.sent_bytes += len(chunk)
                 finally:
                     with self._lock:
                         session.sending = False
@@ -233,9 +238,27 @@ class VolcengineASRClient:
                 self._emit(session, "on_error", RuntimeError("ASR audio queue is full"))
                 self.disconnect()
                 return
+            session.received_bytes += len(data)
+            if session.review is not None:
+                if session.received_bytes <= 30 * 32000:
+                    session.review.extend(data)
+                else:
+                    session.review = None
             session.audio.append(bytes(data))
             session.pending_bytes += len(data)
             self._wake(session)
+
+    def enable_review(self):
+        with self._lock:
+            if self._session and not self._session.received_bytes:
+                self._session.review = bytearray()
+
+    def audio_snapshot(self):
+        with self._lock:
+            session = self._session
+            if session is None:
+                return 0, 0, b""
+            return session.received_bytes, session.sent_bytes, bytes(session.review or b"")
 
     def finish_sending(self) -> None:
         with self._lock:

@@ -398,6 +398,17 @@ subset as session hotwords, prioritizing spellings you explicitly confirmed.
 The vocabulary page previews the actual subset. Doubao Web and other engines use
 this list only as context during AI polishing. This does not retrain the model.
 
+Linux microphone dictation includes a 200 ms tail after release. With standby
+already enabled, the microphone keeps up to 300 ms of recent audio in memory
+before activation. Radio input uses its own timing.
+
+Under **Recent text**, Volcengine shows captured and sent audio durations.
+Enable session-only review before recording to keep the latest short microphone
+clip (up to 30 seconds) in memory. Review sends it to Volcengine again without
+hotwords and may incur charges. Correct the text and compare character edits
+against recognition, output and review. With history enabled, optional learning
+saves a single-word replacement when you copy or retry from this editor.
+
 On Linux, when the list exceeds the request budget, the last 64 sent or attempted
 dictations help rank saved terms within each priority group. Repeated polishing
 edits can promote existing terms without replacing text. Pausing history disables
