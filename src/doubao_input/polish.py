@@ -15,6 +15,9 @@ from doubao_input.dictation import ContextProvider
 from doubao_input.dictation_guard import INSTRUCTIONS, QUESTION, acceptable_edit, dictation_request
 from doubao_input.english_spelling import english_hints, restore_spelling
 from doubao_input.settings import config_dir, polish_origin, write_atomic
+from doubao_input.spelling_candidates import candidate_prompt
+from doubao_input.protected_text import release_spelling
+from doubao_input.product_vocabulary import product_prompt
 from doubao_input.reasoning import reasoning_policy
 from doubao_input.polish_transport import RequestCancellation, open_request
 
@@ -37,6 +40,8 @@ def prepare_dictation(text, settings):
         store = PersonalStore()
         manual, corrections = store.words(), store.corrections()
         prompt = correction_prompt(vocabulary_prompt(prompt, manual), text, corrections)
+        prompt = candidate_prompt(prompt, text, manual)
+        prompt = product_prompt(prompt, text, manual, corrections)
         if settings.fcitx_enabled:
             from doubao_input.fcitx import LIMIT, spelling_prompt
             if re.search("[A-Za-z]", text):
@@ -231,9 +236,15 @@ class PolishManager:
             self._dispatch(deliver_progress)
 
         session = None if probe else self.context.session
-        def run():
+        def run(text=text):
             if token.is_set():
                 raise ValueError("Polishing cancelled")
+            if not probe:
+                from doubao_input.personal import PersonalStore
+                try:
+                    text = PersonalStore().corrected_phrases(text)
+                except (OSError, ValueError, sqlite3.Error):
+                    pass
             if probe:
                 prompt, english = "Return the supplied test sentence.", {}
             else:
@@ -252,10 +263,13 @@ class PolishManager:
                 raise ValueError("Polishing cancelled")
             result = request_polish(self._client, settings, api_key, content, prompt,
                 timeout=timeout, on_progress=report if progress else None, cancellation=cancellation)
+            result = restore_spelling(result, english)
+            if not probe:
+                result = release_spelling(result)
             if not probe and not acceptable_edit(text, result):
                 from doubao_input.i18n import tr
                 raise ValueError(tr("Polishing changed the dictation too much", "润色偏离原话"))
-            return restore_spelling(result, english)
+            return result
 
         future = executor.submit(run)
         self._future = future

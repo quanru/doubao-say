@@ -98,7 +98,7 @@ final class PersonalModel: ObservableObject {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.6, execute: work)
     }
     private func refreshHotwords() {
-        let context = try? PersonalCorrections.hotwordContext(store.recognitionWords())
+        let context = try? PersonalCorrections.hotwordContext(store.sessionWords())
         let value = context.flatMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: [[String: String]]] }
         hotwords = (value?["hotwords"] ?? []).compactMap { $0["word"] }.joined(separator: " · ")
     }

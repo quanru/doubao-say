@@ -142,5 +142,13 @@ with tempfile.TemporaryDirectory() as temp:
     entries[1].set_text("Midscene"); drain(); capture("selected-correction")
     click(window.correction_window, tr("Confirm & remember", "确认并记住"))
     assert store.history()[0]["confirmed"] == "用 Midjourney 画图，用 Midscene 写测试"
+    notebook.set_current_page(0)
+    recent.delivered = "打开入框，启动 GitHup。"
+    recent.history_id = store.record(recent.delivered, recent.delivered, status="sent")
+    window.set_recent("打开输入框，启动 GitHub。")
+    click(window.window, tr("Remember edited phrases", "记住短句纠正"))
+    assert store.corrected_phrases(recent.delivered) == "打开输入框，启动 GitHub。"
+    assert "×2" in window.recent_status.get_text()
+    assert tr("Edited samples", "已校正") in window.metrics.get_text()
     window.close(); assert not window.window.get_visible()
     print("PASS: real GTK window, padded editors, debounce, recording toggle, history, counts-only AI, reviewed vocabulary, correction preview/cancel/confirm, immutable originals, hotword preview, forget and close flush")

@@ -132,6 +132,18 @@ class PersonalWindow:
         self.recent_status.set_text(tr("Character edits  ", "字符差异数  ") + " · ".join(values)
                                     if values else tr("Edit a short dictation first", "请先校正一条短听写"))
 
+    def remember_phrases(self):
+        recent = self.recent
+        try:
+            count = self.store.learn_phrases(recent.history_id, recent.delivered, recent.text)
+        except (ValueError, OSError, sqlite3.Error):
+            self.recent_status.set_text(tr("Enable history and edit short phrases without changing punctuation.",
+                                           "请开启历史并修改短句，保留原标点。"))
+            return
+        recent.history_id = None
+        self.refresh()
+        self.recent_status.set_text(tr("Saved corrections", "已记住短句") + f" ×{count}")
+
     def learn_recent(self):
         from doubao_input.voice_review import single_edit
         recent = self.recent
@@ -200,6 +212,9 @@ class PersonalWindow:
         self.review_button = self.button(actions, tr("Review audio", "原音复核"), self.review_audio)
         self.button(actions, tr("Compare with edited text", "以编辑结果评测"), self.evaluate)
         recent.append(actions)
+        self.button(recent, tr("Remember edited phrases", "记住短句纠正"), self.remember_phrases)
+        recent.append(self.label(tr("Exact phrases only. Polishing sends the corrected text. Clear history to forget.",
+                                    "仅匹配完整短句。润色会发送纠正后的文字，清空历史可忘记。")))
         self.review_label = self.label("")
         self.review_label.set_selectable(True)
         recent.append(self.review_label)
@@ -322,7 +337,13 @@ class PersonalWindow:
             rows = self.store.history(limit=self.limit)
             from doubao_input.input_latency import latency_summary
             from doubao_input.personal_corrections import repeated_edits
-            self.metrics.set_text(latency_summary(rows))
+            from doubao_input.voice_review import comparison_totals
+            summary = latency_summary(rows)
+            count, raw, output = comparison_totals(rows[:100])
+            if count:
+                summary += "\n" + tr(f"Edited samples {count} · Character edits: ASR {raw}, output {output}",
+                                     f"已校正 {count} 条 · 字符差异合计：识别 {raw}，上屏 {output}")
+            self.metrics.set_text(summary)
             self.empty(self.history_box)
             for source, target, count, example in repeated_edits(rows):
                 self.button(self.history_box, tr("Review repeated edit", "检查重复纠正") + f" · {source} → {target} ×{count}",
@@ -384,7 +405,8 @@ class PersonalWindow:
 
         def load():
             try:
-                context = hotword_context(self.store.recognition_words())
+                from doubao_input.product_vocabulary import session_words
+                context = hotword_context(session_words(self.store))
                 words = [item["word"] for item in json.loads(context)["hotwords"]] if context else []
             except Exception:
                 words = [tr("Preview unavailable", "预览不可用")]

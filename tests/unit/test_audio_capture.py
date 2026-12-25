@@ -92,8 +92,8 @@ class AudioCallbacksTest(unittest.TestCase):
             capture.finish()
         self.assertIsNone(capture._process)
 
-    def run_pipewire(self, chunks, *, cancel=False, on_error=None):
-        capture = AudioCapture()
+    def run_pipewire(self, chunks, *, cancel=False, on_error=None, **settings):
+        capture = AudioCapture(**settings)
         audio = Mock()
         capture._on_audio_data = audio
         capture._on_error = on_error
@@ -107,6 +107,14 @@ class AudioCallbacksTest(unittest.TestCase):
                 capture._stop_event.set()
             thread.call_args.kwargs["target"]()
         return audio
+
+    def test_dictation_blocks_keep_every_sample(self):
+        pcm = bytes(range(256)) * 20
+        audio = self.run_pipewire([pcm[:1000], pcm[1000:3000], pcm[3000:4800], pcm[4800:], b""],
+                                  blocksize=1024)
+        chunks = [call.args[0] for call in audio.call_args_list]
+        self.assertEqual(list(map(len, chunks)), [2048, 2048, 1024])
+        self.assertEqual(b"".join(chunks), pcm)
 
     def test_short_tail_is_delivered_at_eof(self):
         error = Mock()

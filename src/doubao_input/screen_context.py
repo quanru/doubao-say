@@ -89,14 +89,14 @@ def bounded_candidates(candidates):
     return {line: candidates[line] for line in lines}
 
 
-def han_sounds(text):
+def han_sounds(text, *, timeout=None):
     han = sorted(set(re.findall(r"[\u3400-\u9fff]", text)))
     sounds = {}
     if han:
         try:
             result = subprocess.run(["uconv", "-x", "Han-Latin; Latin-ASCII; Lower"],
-                input="\n".join(han), capture_output=True, text=True, timeout=ICU_TIMEOUT_SECONDS)
-            if result.returncode == 0:
+                input="\n".join(han), capture_output=True, text=True, timeout=timeout or ICU_TIMEOUT_SECONDS)
+            if result.returncode == 0 and len(result.stdout.splitlines()) == len(han):
                 sounds = dict(zip(han, result.stdout.splitlines()))
         except (OSError, subprocess.TimeoutExpired):
             pass

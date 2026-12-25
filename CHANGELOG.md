@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.13.0
+
+- Linux and macOS now suggest common product names such as GitHub, DeepSeek, Mac mini and ChatGPT. Personal vocabulary takes priority. Built-in names fill unused Volcengine hotword space.
+- Linux microphone dictation now samples audio levels every 64 ms and captures 140–280 ms after release. Radio timing is unchanged.
+- Linux polishing checks numbers, negations and technical text. It can suggest similar spellings from personal vocabulary alongside optional Fcitx5 hints.
+- On Linux, save corrected phrases in Recent text and compare recognition with delivered text. With history enabled, exact matches can be sent to your polishing provider in corrected form. Clear history to forget saved phrases.
+- Verify downloads against SHA256SUMS. The macOS installer requires Apple Silicon.
+
 ## 1.12.0
 
 - Linux ranks saved hotwords using recent dictations and corrections. Optional Fcitx5 suggestions remain available.

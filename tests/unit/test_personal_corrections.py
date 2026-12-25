@@ -122,3 +122,37 @@ class CorrectionTests(TestCase):
         self.assertNotIn("corpus", json.loads(gzip.decompress(full_request()[12:]))["request"])
         self.assertEqual(json.loads(hotword_context(["长" * 80, "C++"]))["hotwords"], [{"word": "C++"}])
         self.assertIsNone(hotword_context([]))
+
+
+class PhraseTests(TestCase):
+    def test_learning_requires_exact_scope(self):
+        from doubao_input.voice_review import comparison_totals
+        folder = self.enterContext(tempfile.TemporaryDirectory())
+        store = PersonalStore(Path(folder) / "data.db")
+        raw = "提交新版，在样例设备3测试。"
+        fixed = "提交新版，在样例设备上测试。"
+        identifier = store.record(raw, raw)
+        self.assertEqual(store.corrected_phrases(raw), raw)
+        self.assertEqual(store.learn_phrases(identifier, raw, fixed), 1)
+        self.assertEqual(store.corrected_phrases(raw), fixed)
+        self.assertEqual(store.corrected_phrases("明天，在样例设备3测试。"), "明天，在样例设备上测试。")
+        for other in ("在 3 台设备上测试", "在样例设备3测试三次", "`"+raw+"`", "Device 3"):
+            self.assertEqual(store.corrected_phrases(other), other)
+        self.assertEqual(store.history()[0]["output"], raw)
+        self.assertEqual(comparison_totals(store.history())[0], 1)
+        store.set_enabled(False)
+        self.assertEqual(store.corrected_phrases(raw), raw)
+        store.set_enabled(True)
+        store.clear_history()
+        self.assertEqual(store.corrected_phrases(raw), raw)
+
+    def test_multiple_edits_and_stale_data(self):
+        folder = self.enterContext(tempfile.TemporaryDirectory())
+        store = PersonalStore(Path(folder) / "data.db")
+        raw = "打开入框，启动 GitHup。"
+        fixed = "打开输入框，启动 GitHub。"
+        identifier = store.record(raw, raw)
+        with self.assertRaises(ValueError):
+            store.learn_phrases("stale", raw, fixed)
+        self.assertEqual(store.learn_phrases(identifier, raw, fixed), 2)
+        self.assertEqual(store.corrected_phrases(raw), fixed)

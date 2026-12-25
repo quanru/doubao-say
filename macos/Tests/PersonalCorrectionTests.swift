@@ -4,6 +4,17 @@ import SQLite3
 @testable import DoubaoSayCore
 
 final class PersonalCorrectionTests: XCTestCase {
+    func testProductDefaults() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = PersonalDataStore(path: root.appendingPathComponent("personal.sqlite3"))
+        let context = try XCTUnwrap(PersonalCorrections.hotwordContext(store.sessionWords()))
+        for term in ["GitHub", "DeepSeek", "Mac mini", "ChatGPT"] { XCTAssertTrue(context.contains(term)) }
+        XCTAssertTrue(try store.words().isEmpty)
+        XCTAssertTrue(PersonalCorrections.productPrompt("", text: "打开 Mac 迷你", words: [], corrections: []).contains("Mac mini"))
+        XCTAssertTrue(PersonalCorrections.productPrompt("", text: "打开 Git Hub", words: ["GITHUB"], corrections: []).isEmpty)
+    }
+
     func testRepeatedEditsAndPostConfirmationMatches() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }

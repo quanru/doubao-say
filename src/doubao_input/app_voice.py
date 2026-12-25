@@ -443,7 +443,7 @@ class VoiceMixin:
 
     def _on_audio_rms(self, rms):
         self._overlay.push_rms(rms)
-        speaking = rms >= 0.012
+        speaking = self._tm.levels.observe(rms)
         if speaking != self._rms_speaking:
             self._rms_speaking = speaking
             GLib.idle_add(self._prepolish_speech_changed, speaking)

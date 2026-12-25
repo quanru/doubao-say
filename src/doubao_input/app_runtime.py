@@ -105,12 +105,13 @@ class RuntimeMixin:
         if (config_dir() / "doubao-say" / "standby-microphone").is_file():
             self._audio_capture = StandbyMicrophone(self.settings.microphone, self._on_audio_rms)
         else:
-            self._audio_capture = AudioCapture(on_rms=self._on_audio_rms)
+            self._audio_capture = AudioCapture(on_rms=self._on_audio_rms, blocksize=1024)
             self._audio_capture.device = self.settings.microphone
         self._overlay.reduced_motion = self.settings.reduced_motion
         self._overlay.waveform_style = self.settings.waveform_style
         tm.audio_capture = self._audio_capture
         tm.tail_ms = 200
+        tm.adaptive_tail = True
         tm.on_prepare_audio = self._prepare_audio_review
 
         tm.on_show_login = self._prompt_recognition_setup

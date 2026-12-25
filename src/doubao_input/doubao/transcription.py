@@ -22,6 +22,7 @@ from doubao_input.doubao.audio_capture import AudioCapture, StandbyMicrophone
 from doubao_input.doubao.config import STOP_SAFETY_TIMEOUT
 from doubao_input.doubao.params_store import ASRParams, ParamsStore
 from doubao_input.i18n import tr
+from doubao_input.speech_levels import SpeechLevels
 from doubao_input.doubao.preroll import PreRoll
 
 # Minimum press duration to be treated as a real PTT (vs accidental tap).
@@ -52,6 +53,8 @@ class TranscriptionManager:
         self.final_result_timer_id: int | None = None
         self.on_prepare_audio = None
         self.tail_ms = 0
+        self.adaptive_tail = False
+        self.levels = SpeechLevels()
         self.captured_bytes = 0
         self._external = False
         self._press_started_at: float = 0.0
@@ -143,6 +146,7 @@ class TranscriptionManager:
             self._external = False
             self.captured_bytes = 0
             self._audio_ready = False
+            self.levels = SpeechLevels()
             audio_generation = self._audio_generation
             self._priming = True
             self._preroll.clear()
@@ -314,7 +318,8 @@ class TranscriptionManager:
         self._trace("stop_requested")
         self._set_state(RecordingState.STOPPING)
         if self.tail_ms and not self._external:
-            self._later(self.tail_ms, self._finish_capture)
+            delay = self.levels.tail if self.adaptive_tail else self.tail_ms
+            self._later(delay, self._finish_capture)
             return
         self._finish_capture()
 

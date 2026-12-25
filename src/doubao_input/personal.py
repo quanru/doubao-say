@@ -87,7 +87,9 @@ class PersonalStore:
                 db.execute("CREATE TABLE IF NOT EXISTS corrections (key TEXT PRIMARY KEY, recognized TEXT, corrected TEXT, context TEXT, created REAL)")
                 db.execute("CREATE TABLE IF NOT EXISTS input_timings (history_id TEXT PRIMARY KEY, data TEXT)")
                 db.execute("CREATE TABLE IF NOT EXISTS confirmed_history (history_id TEXT PRIMARY KEY, text TEXT)")
+                db.execute("CREATE TABLE IF NOT EXISTS phrase_learning (history_id TEXT PRIMARY KEY, reference TEXT)")
                 db.execute("DELETE FROM history WHERE created < ?", (self.clock() - RETENTION,))
+                db.execute("DELETE FROM phrase_learning WHERE history_id NOT IN (SELECT id FROM history)")
                 db.execute("DELETE FROM confirmed_history WHERE history_id NOT IN (SELECT id FROM history)")
                 db.execute("DELETE FROM input_timings WHERE history_id NOT IN (SELECT id FROM history)")
                 yield db
@@ -139,8 +141,36 @@ class PersonalStore:
             db.row_factory = sqlite3.Row
             return [dict(row) for row in db.execute("SELECT history.*, COALESCE(confirmed_history.text, '') AS confirmed, COALESCE(input_timings.data, '{}') AS timing_data FROM history LEFT JOIN confirmed_history ON history.id=confirmed_history.history_id LEFT JOIN input_timings ON history.id=input_timings.history_id ORDER BY created DESC, history.rowid DESC LIMIT ?", (limit,))]
 
+    def learn_phrases(self, identifier, delivered, reference):
+        from doubao_input.voice_review import phrase_pairs
+        pairs = phrase_pairs(delivered, reference)
+        if not pairs or not self.enabled():
+            raise ValueError("No safe matching clauses")
+        with self.database() as db:
+            row = db.execute("SELECT output FROM history WHERE id=?", (identifier,)).fetchone()
+            if not row or row[0] != delivered:
+                raise ValueError("Stale dictation")
+            db.execute("INSERT OR REPLACE INTO phrase_learning VALUES (?,?)", (identifier, reference))
+            db.execute("INSERT OR REPLACE INTO confirmed_history VALUES (?,?)", (identifier, reference))
+        return len(pairs)
+
+    def corrected_phrases(self, text):
+        from doubao_input.voice_review import apply_phrases, phrase_pairs
+        if not self.enabled():
+            return text
+        with self.database() as db:
+            rows = db.execute("""SELECT h.output, p.reference FROM phrase_learning p
+                JOIN history h ON h.id=p.history_id JOIN confirmed_history c ON c.history_id=h.id
+                WHERE p.reference=c.text ORDER BY p.rowid DESC LIMIT 100""").fetchall()
+        pairs = {}
+        for output, reference in rows:
+            for key, value in phrase_pairs(output, reference):
+                pairs.setdefault(key, value)
+        return apply_phrases(text, pairs)
+
     def clear_history(self):
         with self.database() as db:
+            db.execute("DELETE FROM phrase_learning")
             db.execute("DELETE FROM history")
             db.execute("DELETE FROM confirmed_history")
             db.execute("DELETE FROM input_timings")
