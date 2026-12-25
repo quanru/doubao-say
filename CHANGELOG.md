@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.12.0
+
+- Linux ranks saved hotwords using recent dictations and corrections. Optional Fcitx5 suggestions remain available.
+- Linux microphone dictation captures 200 ms after release. Standby mode buffers up to 300 ms before activation.
+- In Recent text on Linux, compare corrected text with recognition and output. Optional learning remembers single-word edits on copy or retry. Optional review keeps the latest short recording in memory and resends it to Volcengine on request, which may incur charges.
+- DeepSeek Flash is the default polishing model for new configurations. Reasoning is off by default. Window spelling hints explain which excerpts are sent and to whom.
+- Marketplace installations use Omarchy for updates. New Mac installers support Apple Silicon only. Intel users can download older releases.
+- Verify downloads against SHA256SUMS.
+
 ## 1.11.0
 
 - Custom polishing services now require HTTPS except on loopback. Saved API keys are scoped to the service origin. After upgrading, re-enter your polishing key once for the intended service.
