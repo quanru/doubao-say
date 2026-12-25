@@ -200,7 +200,21 @@ class PersonalStore:
 
     def recognition_words(self):
         # Confirmed spellings have priority; memory and manually entered words stay separately editable.
-        words = [item["corrected"] for item in self.corrections()] + self.words() + self.automatic_words()
+        from doubao_input.personal_corrections import rank_vocabulary
+        corrections = self.corrections()
+        confirmed = [item["corrected"] for item in corrections]
+        manual = self.words()
+        if (confirmed or manual) and self.enabled():
+            with self.database() as db:
+                db.row_factory = sqlite3.Row
+                rows = db.execute("""SELECT substr(h.original, 1, 512) AS original,
+                    substr(COALESCE(c.text, h.output), 1, 512) AS output,
+                    c.text IS NOT NULL AS confirmed, h.status, h.polished
+                    FROM history h LEFT JOIN confirmed_history c ON c.history_id=h.id
+                    WHERE h.status IN ('sent','attempted')
+                    ORDER BY h.created DESC, h.rowid DESC LIMIT 64""").fetchall()
+            rank_vocabulary(confirmed, manual, corrections, rows)
+        words = confirmed + manual + self.automatic_words()
         selected, seen = [], set()
         for word in words:
             if word.casefold() not in seen:

@@ -98,7 +98,7 @@ class PersonalWindow:
         recent.append(buttons)
 
         vocabulary = self.page(notebook, tr("Personal vocabulary", "个人词汇"), scroll=True)
-        vocabulary.append(self.label(tr("One term per line. Volcengine receives a short hotword list, confirmed spellings first. Other services use terms only for polishing.", "每行一词。火山引擎会接收部分热词，优先使用已确认的词。其他服务仅在润色时参考。")))
+        vocabulary.append(self.label(tr("One term per line. Volcengine receives a short hotword list, confirmed spellings first. Recent dictations help rank saved words while history is on. Other services use terms only for polishing.", "每行一词。火山引擎会接收部分热词，已确认的词优先。开启历史记录后，按近期听写动态排序。其他服务仅在润色时参考。")))
         self.words_editor, scroll = self.editor(130)
         self.words_editor.get_buffer().connect("changed", self.changed)
         vocabulary.append(scroll)

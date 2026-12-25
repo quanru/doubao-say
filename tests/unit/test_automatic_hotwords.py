@@ -78,6 +78,30 @@ class AutomaticHotwordTests(unittest.TestCase):
                 else:
                     self.store.set_auto_hotwords(False)
 
+    def test_large_vocabulary_learns_repeated_edits_only_for_ranking(self):
+        words = [f"Tag{i}" for i in range(20)] + ["Vibelet", "Codex"]
+        self.store.save_words("\n".join(words))
+        for _ in range(2):
+            self.store.record("代码助手", "Codex", True, "sent")
+        self.record("Vibelet")
+        self.assertEqual(self.store.recognition_words()[0], "Vibelet")
+        self.record("用代码助手测试", False)
+        self.record("Tag17", status="prepared")
+        self.record("VibeletExtra", False)
+        ranked = self.store.recognition_words()
+        self.assertEqual(ranked[:2], ["Codex", "Vibelet"])
+        self.assertEqual(self.store.words(), words)
+        self.assertEqual(self.store.corrections(), [])
+        payload = json.loads(gzip.decompress(full_request(hotwords=ranked)[12:]))
+        sent = json.loads(payload["request"]["corpus"]["context"])["hotwords"]
+        self.assertEqual(sent[0]["word"], "Codex")
+        self.assertLessEqual(len(sent), 16)
+        self.store.set_enabled(False)
+        self.assertEqual(self.store.recognition_words(), words)
+        self.store.set_enabled(True)
+        self.store.clear_history()
+        self.assertEqual(self.store.recognition_words(), words)
+
     def test_explicit_priority_and_privacy(self):
         self.store.set_auto_hotwords(True)
         self.store.save_words("manual\nMIDSCENE")

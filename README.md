@@ -398,6 +398,11 @@ subset as session hotwords, prioritizing spellings you explicitly confirmed.
 The vocabulary page previews the actual subset. Doubao Web and other engines use
 this list only as context during AI polishing. This does not retrain the model.
 
+On Linux, when the list exceeds the request budget, the last 64 sent or attempted
+dictations help rank saved terms within each priority group. Repeated polishing
+edits can promote existing terms without replacing text. Pausing history disables
+this ranking.
+
 On Linux, **Settings → Vocabulary → Auto-select Fcitx5 hotwords** optionally adds
 up to 16 terms to Volcengine recognition. The app matches the most recent
 64 delivered or attempted polished or confirmed dictations against Fcitx5
