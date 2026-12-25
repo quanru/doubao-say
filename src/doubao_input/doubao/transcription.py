@@ -50,6 +50,10 @@ class TranscriptionManager:
         self.awaiting_final_result = False
         self.safety_timer_id: int | None = None
         self.final_result_timer_id: int | None = None
+        self.on_prepare_audio = None
+        self.tail_ms = 0
+        self.captured_bytes = 0
+        self._external = False
         self._press_started_at: float = 0.0
         self._generation = 0
         self._stopped_at = None
@@ -120,6 +124,7 @@ class TranscriptionManager:
         with self._prime_lock:
             self._audio_generation += 1
             self._priming = True
+            self._external = True
             self._audio_ready = True  # Radio receiver already owns an active capture.
             self._preroll.clear()
             self._preroll.append(pre_roll)
@@ -135,6 +140,8 @@ class TranscriptionManager:
             if self._priming:
                 return True
             self._audio_generation += 1
+            self._external = False
+            self.captured_bytes = 0
             self._audio_ready = False
             audio_generation = self._audio_generation
             self._priming = True
@@ -178,6 +185,7 @@ class TranscriptionManager:
         with self._prime_lock:
             if generation != self._audio_generation or not data:
                 return
+            self.captured_bytes += len(data)
             first_block = not self._audio_ready
             if first_block:
                 self._trace("first_audio")
@@ -262,6 +270,8 @@ class TranscriptionManager:
         self._wire_asr_callbacks()
         self._asr_open = False
         self.asr_client.prepare()
+        if self.on_prepare_audio:
+            self.on_prepare_audio(self.asr_client, self._external)
         self._set_state(RecordingState.STARTING)
         self.app_state.transcription_text = ""
         self.app_state.error_message = None
@@ -303,6 +313,12 @@ class TranscriptionManager:
         self._stopped_at = time.monotonic()
         self._trace("stop_requested")
         self._set_state(RecordingState.STOPPING)
+        if self.tail_ms and not self._external:
+            self._later(self.tail_ms, self._finish_capture)
+            return
+        self._finish_capture()
+
+    def _finish_capture(self):
         try:
             self.audio_capture.finish()
         except Exception as error:

@@ -23,6 +23,20 @@ class TranscriptionSessionTest(TestCase):
         manager._complete_transcription.assert_called_once()
         self.assertEqual(manager.app_state.transcription_text, "让我们测试一下语音输入的效果")
 
+    def test_tail_waits_for_audio_and_cancel_invalidates_timer(self):
+        manager = self.manager()
+        manager.tail_ms = 200
+        manager.app_state.recording_state = RecordingState.RECORDING
+        with patch("doubao_input.doubao.transcription.GLib.timeout_add") as timer:
+            manager._stop_recording()
+            delay, deliver, generation, callback = timer.call_args.args
+            self.assertEqual(delay, 200)
+            manager.asr_client.finish_sending.assert_not_called()
+            manager.handle_cancel()
+            deliver(generation, callback)
+            manager.audio_capture.finish.assert_not_called()
+            manager.asr_client.finish_sending.assert_not_called()
+
     def test_connected_before_microphone_waits_for_first_audio(self):
         manager = self.manager()
         manager.app_state.login_status = LoginStatus.LOGGED_IN

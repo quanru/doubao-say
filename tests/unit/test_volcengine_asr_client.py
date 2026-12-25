@@ -131,6 +131,7 @@ class VolcengineASRClientTest(unittest.TestCase):
         result.assert_called_once_with("official result")
         self.assertEqual(socket.sent[0][1], 0x11)
         self.assertEqual(socket.sent[1][1], 0x23)
+        self.assertEqual(client.audio_snapshot(), (3, 3, b""))
 
     def test_delivers_incremental_text_before_recording_finishes(self):
         socket = FakeSocket(stream_partial=True)

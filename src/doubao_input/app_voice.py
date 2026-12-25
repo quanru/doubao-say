@@ -128,10 +128,21 @@ class VoiceMixin:
             self._overlay.hide()
 
 
+    def _prepare_audio_review(self, client, external):
+        self.recent.reset_review()
+        if not external and self.recent.review_enabled and hasattr(client, "enable_review"):
+            client.enable_review()
+
     def _do_paste(self, text: str) -> None:
         if self._setup_session.complete_voice(text):
             self._control.refresh()
             return
+        client = getattr(getattr(self, "_tm", None), "asr_client", None)
+        if hasattr(client, "audio_snapshot") and not self._tm._external:
+            received, sent, audio = client.audio_snapshot()
+            self.recent.audio_counts = (self._tm.captured_bytes, sent)
+            if self.recent.review_enabled and self._tm.captured_bytes == received == sent:
+                self.recent.audio = audio
         latency = getattr(self, "_input_latency", None)
         if latency:
             latency.mark("asr")
@@ -177,6 +188,9 @@ class VoiceMixin:
             latency.mark("polish")
         self._remember_input(original if original is not None else text, text, original is not None)
         self.recent.keep(text)
+        self.recent.original = original or text
+        self.recent.delivered = self.recent.text
+        self.recent.history_id = getattr(self, "_history_id", None)
         if getattr(self, "_radio_display_only", False):
             self._radio_display_only = False
             self._control.set_result(text, tr("Radio transcript · copy when ready", "对讲机转写 · 可手动复制"))

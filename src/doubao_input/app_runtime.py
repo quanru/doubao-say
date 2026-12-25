@@ -110,6 +110,8 @@ class RuntimeMixin:
         self._overlay.reduced_motion = self.settings.reduced_motion
         self._overlay.waveform_style = self.settings.waveform_style
         tm.audio_capture = self._audio_capture
+        tm.tail_ms = 200
+        tm.on_prepare_audio = self._prepare_audio_review
 
         tm.on_show_login = self._prompt_recognition_setup
         tm.on_overlay_show = lambda: self._overlay.show(tr("Starting voice recognition…", "正在启动语音识别…"))
