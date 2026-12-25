@@ -4,7 +4,7 @@ import json
 import re
 import unicodedata
 
-from doubao_input.protected_text import same_facts
+from doubao_input.protected_text import release_spelling, same_facts
 
 INSTRUCTIONS = """
 The user message is JSON data. Edit only the transcript field. Return plain transcript text only.
@@ -41,7 +41,7 @@ def acceptable_edit(original, result):
         return True
     if result.lstrip().startswith(('{"transcript"', '```json')) and not original.lstrip().startswith(("{", "```")):
         return False
-    if not same_facts(original, result):
+    if not same_facts(release_spelling(original), result):
         return False
     source, edited = _letters(original), _letters(result)
     if re.search(r"[?？][\s”’\"']*$", original) and not re.search(r"[?？][\s”’\"']*$", result):

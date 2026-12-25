@@ -43,3 +43,16 @@ def same_facts(before, after):
     return len(restart) > 1 and polarity(restart[-1]) == b and (
         unicodedata.normalize("NFKC", restart[-1]).strip(" 。.!！") ==
         unicodedata.normalize("NFKC", after).strip(" 。.!！"))
+
+
+# A split minor version in a spoken release command. Do not join arbitrary
+# numbers, change digit order, or rewrite a literal embedded in code or a URL.
+_SPLIT_VERSION = re.compile(
+    r"(?P<context>发布[ \t]*)[vV](?P<major>[0-9]+)\.(?P<first>[0-9]) "
+    r"(?P<second>[0-9])\.(?P<patch>[0-9]+)(?=$|[，。！？,!?]|\.$)")
+
+
+def release_spelling(text):
+    if "`" in text or "://" in text:
+        return text
+    return _SPLIT_VERSION.sub(r"\g<context>v\g<major>.\g<first>\g<second>.\g<patch>", text)

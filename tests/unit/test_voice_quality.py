@@ -81,3 +81,14 @@ class QualityTests(unittest.TestCase):
         self.assertEqual(result["improved"], 1)
         self.assertEqual(result["p95_ms"], 500)
         self.assertNotIn("输入框", str(result))
+
+    def test_spoken_release_version(self):
+        from doubao_input.protected_text import release_spelling
+        raw = "提交 GitHub PR，然后发布 V1.1 2.0。"
+        expected = "提交 GitHub PR，然后发布 v1.12.0。"
+        self.assertEqual(release_spelling(raw), expected)
+        self.assertTrue(acceptable_edit(raw, expected))
+        self.assertFalse(acceptable_edit(raw, expected.replace("12", "13")))
+        self.assertGreater(edit_distance(raw, expected), 0)
+        for literal in ("1.1 2.0", "发布 V1.1 2.0 两个版本", "发布 v1.1.20", "`发布 V1.1 2.0`"):
+            self.assertEqual(release_spelling(literal), literal)
