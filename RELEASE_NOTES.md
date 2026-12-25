@@ -1,21 +1,21 @@
-# Doubao Say 1.11.0
+# Doubao Say 1.12.0
 
 ## English
 
-- Custom polishing services now require HTTPS except on loopback. Saved API keys are scoped to the service origin. After upgrading, re-enter your polishing key once for the intended service.
-- On Linux, Automatic input delivers text to the focused input field and keeps it on the clipboard if focus changes. You can also keep a clipboard copy after dictation or keep the microphone ready between recordings.
-- Linux and macOS have a four-step setup flow, reorganized preferences and clearer feedback during dictation and delivery.
-- Optional window context helps polishing preserve names and technical terms, including Mandarin words with similar pronunciations. Speech evaluation has been removed.
-- On Linux, Fcitx5 hotwords can help recognition and spelling when enabled. Polishing preserves the original dictation when an edit appears to answer a question instead of transcribing it.
-- Verify downloaded packages against SHA256SUMS.
+- Linux ranks saved hotwords using recent dictations and corrections. Optional Fcitx5 suggestions remain available.
+- Linux microphone dictation captures 200 ms after release. Standby mode buffers up to 300 ms before activation.
+- In Recent text on Linux, compare corrected text with recognition and output. Optional learning remembers single-word edits on copy or retry. Optional review keeps the latest short recording in memory and resends it to Volcengine on request, which may incur charges.
+- DeepSeek Flash is the default polishing model for new configurations. Reasoning is off by default. Window spelling hints explain which excerpts are sent and to whom.
+- Marketplace installations use Omarchy for updates. New Mac installers support Apple Silicon only. Intel users can download older releases.
+- Verify downloads against SHA256SUMS.
 
 ---
 
 ## 简体中文
 
-- 自定义润色服务除本机回环地址外必须使用 HTTPS。密钥按服务地址分别保存。升级后请为所用服务重新输入一次润色密钥。
-- Linux 的自动输入模式会将文字送到当前输入框，失焦时把结果保留在剪贴板。也可以选择在输入后额外复制一份，或让麦克风在两次听写之间保持就绪。
-- Linux 和 macOS 更新了四步设置流程、偏好设置和听写状态提示。
-- 可选的窗口上下文可以帮助润色保留人名和技术术语，支持匹配发音相近的普通话词语。已移除语音评测功能。
-- Linux 可按需启用 Fcitx5 热词来辅助识别和拼写。润色结果如果像是在回答问题，会保留原始听写内容。
-- 可使用 SHA256SUMS 校验下载的安装包。
+- Linux 根据近期听写和纠错记录动态排序个人热词，仍可选用 Fcitx5 词库。
+- Linux 麦克风听写在松键后继续采集 200 毫秒，待机模式可缓冲触发前最多 300 毫秒的音频。
+- Linux「最近文字」支持用校正文本评测识别和上屏结果。可开启学习功能，在复制或重试时记住单个词的修改。可选的原音复核会在内存中保留最近一条短录音，点击复核时再次发给火山引擎，可能产生费用。
+- 新配置默认使用 DeepSeek Flash 润色，默认关闭推理。窗口拼写提示会说明发送的片段和接收方。
+- 插件市场安装的版本通过 Omarchy 更新。新版 Mac 安装包仅支持 Apple Silicon，Intel 用户可下载历史版本。
+- 请使用 SHA256SUMS 校验下载文件。
