@@ -124,6 +124,38 @@ _CODE_CONTEXT = re.compile(
     r"\b(?:class|static|public|private|java|kotlin)\b", re.I | re.ASCII)
 
 
+_LATIN_HAN = re.compile(_LEFT + r"([A-Za-z]{2,16})[ \t]*([一-鿿])" + _RIGHT, re.ASCII)
+# A trailing classifier may also introduce a category or a class declaration.
+_CLASS_CONTEXT = re.compile(r"声明|定义|构造|实例|成员|方法|字段|属性|派生|基类|初始化|实现|"
+                            r"(?:写|新建|创建)(?:了)?(?:一个|一种|这个)?[ \t]*[A-Za-z]+[ \t]*类")
+_CATEGORY = re.compile(r"似|比|的?(?:应用|产品|项目|开发|网站|工具|服务|框架|岗位|技术|任务|代码|页面)")
+
+
+def _final_sound(vowel):
+    return "e" if vowel == "ei" else vowel
+
+
+def _mixed_key(prefix, syllable):
+    """Match a Latin stem and a single pronounced final syllable."""
+    stem = _consonants(prefix.lower())
+    ending = re.fullmatch("([b-df-hj-np-tv-z])([aeiou]+)[bptdk]?", syllable.lower())
+    if len(stem) >= 2 and ending and re.search("[aeiou]", prefix.lower()):
+        return stem, _consonants(ending[1]), _final_sound(ending[2])
+
+
+def _latin_first_hints(sentence, index, sounds, known, options):
+    for match in _LATIN_HAN.finditer(sentence):
+        prefix, char = match.groups()
+        if char == "类" and (_CLASS_CONTEXT.search(sentence) or _CATEGORY.match(sentence, match.end())):
+            continue
+        if (char in "了的着过吗呢啊吧呀啦嘛" or prefix.lower() in known
+                or match[0].lower() in known or (prefix + char).lower() in known):
+            continue
+        key = _mixed_key(prefix, sounds.get(char, ""))
+        if key in index:
+            options[match[0]].update(index[key])
+
+
 def _name_keys(reading, consonants):
     """Index marked Latin names by consonants and both outer vowel sounds."""
     if not 3 <= len(consonants) <= 7:
@@ -156,7 +188,7 @@ def _transliterated_hints(runs, index, sounds, known, options):
                     continue
                 onset = "".join(part[1] for part in parts)
                 final = parts[-1][2]
-                key = onset, parts[0][2], "e" if final == "ei" else final
+                key = onset, parts[0][2], _final_sound(final)
                 if key in index:
                     if span not in known:
                         options[span].update(index[key])
@@ -180,7 +212,8 @@ def _mixed_hints(plain, readings, sounds, known, options):
 def candidates(text, words):
     if not words or len(text) > 512:
         return []
-    plain = _LITERAL.sub(" ", text)
+    # Keep a protected span from joining otherwise unrelated name fragments.
+    plain = _LITERAL.sub("\n", text)
     options = defaultdict(set)
     entries = words if isinstance(words, dict) else dict.fromkeys(words, "")
     tokens = list(_WORD.finditer(plain))
@@ -194,12 +227,17 @@ def candidates(text, words):
     han = []
     readings = defaultdict(set)
     transliterations = defaultdict(set)
+    latin_first = defaultdict(set)
     for word, reading in entries.items():
         if reading:
             if re.fullmatch("[A-Za-z -]+", reading):
                 consonants = _consonants(re.sub("[ -]", "", reading.lower()))
                 readings[consonants].add(word)
                 if re.fullmatch("[A-Za-z]{4,24}", word):
+                    *parts, tail = re.split("[ -]", reading)
+                    key = _mixed_key("".join(parts), tail)
+                    if key:
+                        latin_first[key].add(word)
                     for key in _name_keys(reading, consonants):
                         transliterations[key].add(word)
             for match in _reading_pattern(reading).finditer(plain):
@@ -225,11 +263,10 @@ def candidates(text, words):
                       and re.fullmatch(span.lower() + "[aeiou]{2,3}", word)):
                     options[span].add(word)
     runs = _HAN.findall(plain)
-    name_runs = []
-    if transliterations:
-        for sentence in re.split(r"[。！？!?\n]", plain):
-            if not _CODE_CONTEXT.search(sentence):
-                name_runs.extend(run for run in _HAN.findall(sentence) if len(run) >= 3)
+    sentences = []
+    if transliterations or latin_first:
+        sentences = [s for s in re.split(r"[。！？!?\n]", plain) if not _CODE_CONTEXT.search(s)]
+    name_runs = [run for s in sentences for run in _HAN.findall(s) if len(run) >= 3] if transliterations else []
     if (runs and han) or name_runs or (mixed and tokens and readings):
         chars = set(re.findall("[一-鿿]", plain + "".join(han)))
         sounds = _readings(sorted(chars))
@@ -238,6 +275,9 @@ def candidates(text, words):
             _transliterated_hints(name_runs, transliterations, sounds, known, options)
         if readings and tokens:
             _mixed_hints(plain, readings, sounds, known, options)
+            if latin_first:
+                for sentence in sentences:
+                    _latin_first_hints(sentence, latin_first, sounds, known, options)
     return [(span, next(iter(names))) for span, names in options.items() if len(names) == 1][:_LIMIT]
 
 
@@ -268,8 +308,8 @@ def candidate_prompt(prompt, text, words, corrections=(), *, question_names=None
         return prompt
     # Only names proposed in this request may explain the length of an edit.
     if question_names is not None and isinstance(words, dict):
-        question_names.extend((a, b) for a, b in hints if words[b] and _HAN.fullmatch(a)
-                              and re.fullmatch("[A-Za-z]{4,24}", b))
+        question_names.extend((a, b) for a, b in hints if words[b] and re.fullmatch("[A-Za-z]{4,24}", b)
+                              and (_HAN.fullmatch(a) or _LATIN_HAN.fullmatch(a)))
     if len(hints) == 1 and text.strip(" \t.,!?，。！？") == hints[0][0]:
         return prompt + (
             "\n单独口述的一个词匹配到个人词典，优先输出词典拼写并保留标点。"

@@ -88,6 +88,34 @@ class PronunciationTests(unittest.TestCase):
             self.assertEqual(candidates("温bot", dict(words, WenBat="wen bat")), [])
         self.assertEqual(candidates("WenBot", words), [])
 
+    def test_marked_name_with_a_chinese_final_syllable(self):
+        words = {"TimePad": "time pad", "RimLet": "rim let"}
+        sounds = {"帕": "pa", "类": "lei", "雷": "lei", "了": "le", "里": "li"}
+        with patch("doubao_input.spelling_candidates._readings", return_value=sounds):
+            for span in ("Tim 帕", "tim帕", "Time 帕"):
+                self.assertEqual(candidates(f"打开{span}的设置", words), [(span, "TimePad")])
+            for span in ("Rim 类", "rim类", "Rem 雷"):
+                self.assertEqual(candidates(span, words), [(span, "RimLet")])
+            self.assertEqual(candidates("Tim 帕", ["TimePad"]), [])
+            self.assertEqual(candidates("Tim 帕", dict(words, Tim="")), [])
+            self.assertEqual(candidates("Tim 帕", dict(words, Tim帕="")), [])
+            self.assertEqual(candidates("Tim 帕", dict(words, TimPack="tim pak")), [])
+            self.assertEqual(candidate_prompt("base", "Tim 帕", words, [{"recognized": "Tim 帕"}]), "base")
+        with patch("doubao_input.spelling_candidates._readings", return_value={}):
+            self.assertEqual(candidates("Tim 帕", words), [])
+
+    def test_chinese_suffix_skips_code_categories_and_particles(self):
+        words = {"RimLet": "rim let"}
+        with patch("doubao_input.spelling_candidates._readings", return_value={"类": "lei", "了": "le", "里": "li"}):
+            for text in ("定义一个 Rim 类", "Java 中的 Rim 类", "Rim 类的属性", "Rim 类应用",
+                         "Rim 类怎么定义？", "这个 Rim 类如何声明？", "Rim 类的实例字段",
+                         "Rim 类型", "Rim 类似", "Rim 类技术", "在用 Rim 了", "Rim 里", "“Rim 类”",
+                         "`Rim 类`", "Rim `x` 类", "RM 类", "Rim 类的初始化方法",
+                         "https://example.org/Rim类", "path/Rim类", "Rim类_id", "Rim类.js"):
+                with self.subTest(text=text):
+                    self.assertEqual(candidates(text, words), [])
+            self.assertEqual(candidates("先写 Java。再打开 Rim 类。", words), [("Rim 类", "RimLet")])
+
     def test_entire_annotated_name_transcribed_in_chinese(self):
         words = {"TimePad": "time pad"}
         sounds = {"泰": "tai", "姆": "mu", "帕": "pa", "他": "ta", "派": "pai", "达": "da"}
@@ -106,8 +134,8 @@ class PronunciationTests(unittest.TestCase):
             self.assertEqual(candidates("泰姆帕", words), [])
 
     def test_only_a_selected_name_can_expand_a_short_question(self):
-        self.store.save_words("TimePad | time pad")
-        sounds = {"泰": "tai", "姆": "mu", "帕": "pa"}
+        self.store.save_words("TimePad | time pad\nRimLet | rim let")
+        sounds = {"泰": "tai", "姆": "mu", "帕": "pa", "类": "lei"}
         client = Mock()
         queue = Queue()
         manager = PolishManager(queue.put, client)
@@ -123,6 +151,9 @@ class PronunciationTests(unittest.TestCase):
         with patch("doubao_input.spelling_candidates._readings", return_value=sounds):
             for expected in ("TimePad 怎么用？", "TimePad怎么用？"):
                 self.assertEqual(polish("泰姆帕怎么用？", expected), expected)
+            self.assertEqual(polish("Rem 类怎么用？", "RimLet 怎么用？"), "RimLet 怎么用？")
+            self.assertIsNone(polish("Rem 类怎么用？", "RimLet 怎么用？请先打开它。"))
+            self.assertIsNone(polish("定义 Rem 类吗？", "定义 RimLet 吗？"))
             for answer in ("TimePad 怎么用？点这里。", "TimePad 怎么用。", "OtherPad 怎么用？",
                            "TimePad 不怎么用？", "TimePad 2 怎么用？"):
                 self.assertIsNone(polish("泰姆帕怎么用？", answer))

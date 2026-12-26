@@ -421,9 +421,10 @@ forget the pronunciation.
 Polishing uses up to 12 matching manual terms and five possible corrections
 per transcript. It checks English spelling, spacing and, with ICU `uconv`,
 similar Chinese pronunciations and mixed Chinese/English names. A marked
-English name can also be suggested when the recognizer writes all its sounds
-in Chinese characters. This check skips sentences with programming terms
-such as Java or nested classes. The reading is used locally to find candidates.
+English name can also be suggested when the recognizer writes the entire name
+or its final syllable in Chinese characters. For example, `TimePad | time pad`
+can match `Tim 帕`. This check skips sentences with programming terms such as
+Java or nested classes. The reading is used locally to find candidates.
 The model receives the transcript and matching spellings. It can favor a
 single dictated name or retain the original word when the sentence supports
 it. Ambiguous matches with multiple targets are omitted.
