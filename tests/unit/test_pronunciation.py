@@ -186,6 +186,69 @@ class PronunciationTests(unittest.TestCase):
         self.assertEqual(candidates("BL", ["blue"]), [])
         self.assertEqual(candidates("用户 BL", ["blue"]), [])
 
+    def test_lexical_tones_are_local_and_ambiguous_terms_need_context(self):
+        from doubao_input.pronunciation import pinyin
+        for value, expected in [("jiē", ("jie", 1)), ("shǒu", ("shou", 3)),
+                                ("jiè", ("jie", 4)), ("shào", ("shao", 4)),
+                                ("lǜ", ("lü", 4)), ("lüè", ("lüe", 4)), ("le", ("le", 0))]:
+            self.assertEqual(pinyin(value), expected)
+        readings = {"介": "jiè", "绍": "shào", "接": "jiē", "手": "shǒu"}
+        with patch("doubao_input.spelling_candidates._SOUNDS", {}), patch(
+                "doubao_input.spelling_candidates.han_sounds", return_value=readings) as lookup:
+            for text in ("介绍", "介绍。", "“介绍”", "run --title=介绍", "https://example.org/介绍"):
+                self.assertEqual(candidates(text, ["接手"]), [])
+            self.assertTrue(lookup.call_args.kwargs["tones"])
+            for text in ("原负责人离职了，由我介绍工作。", "请介绍一下新功能。"):
+                self.assertEqual(candidates(text, ["接手"]), [("介绍", "接手")])
+            self.assertEqual(candidates("由我介绍", ["介绍", "接手"]), [])
+
+    def test_weak_finals_need_context_even_when_tones_match(self):
+        values = {"老": "lǎo", "搂": "lǒu", "板": "bǎn"}
+        with patch("doubao_input.spelling_candidates._readings", return_value=values):
+            self.assertFalse(candidates("搂板", ["老板"]))
+            self.assertEqual(candidates("去找搂板", ["老板"]), [("搂板", "老板")])
+
+    def test_tone_proximity_ranks_otherwise_equivalent_names(self):
+        readings = {"花": "huā", "滑": "huá", "画": "huà", "园": "yuán", "元": "yuán", "院": "yuàn"}
+        with patch("doubao_input.spelling_candidates._readings", return_value=readings):
+            self.assertEqual(candidates("查一下花园", ["滑园", "画院"]), [])
+            self.assertEqual(candidates("查一下花园", ["花元", "画院"]), [("花园", "花元")])
+            self.assertEqual(candidates("花园", ["画院"]), [])
+
+    def test_confirmation_changes_ranking_only_until_forgotten(self):
+        # Six equally likely alternatives compete for five slots. A confirmed
+        # s -> sh change favors a new term containing that sound, never its reverse.
+        sounds = dict(zip("三山苏书南蓝林邻留牛老脑冷能", (
+            "san", "shan", "su", "shu", "nan", "lan", "lin", "nin",
+            "liu", "niu", "lao", "nao", "leng", "neng")))
+        text = "南门，林门，留门，老门，冷门，苏门"
+        self.store.save_words("蓝门\n邻门\n牛门\n脑门\n能门\n书门")
+        with patch("doubao_input.spelling_candidates._readings", return_value=sounds):
+            def ranked():
+                return tuple(b for _, b in candidates(text, self.store.vocabulary(), self.store.corrections()))
+
+            before = ranked()
+            self.assertEqual(len(before), 5)
+            self.assertNotIn("书门", before)
+            identifier = self.store.record("三", "山", polished=True, status="sent")
+            self.assertEqual(ranked(), before)
+            self.store.confirm_correction(identifier, "三", "山")
+            self.assertEqual(ranked()[0], "书门")
+            self.store.forget_correction(self.store.corrections()[0]["key"])
+            self.assertEqual(ranked(), before)
+
+    def test_confirmations_are_directional_bounded_and_aligned(self):
+        from doubao_input.pronunciation import confirmed_pairs, han_distance, preferences
+        sounds = dict(zip("三山四是苏书私师泥", (
+            "san", "shan", "si", "shi", "su", "shu", "si", "shi", "ni")))
+        confirmed = [{"recognized": a, "corrected": b} for a, b in
+                     [("三", "山"), ("三", "山"), ("三四", "山是"), ("三泥", "山书"),
+                      ("四", "是"), ("苏", "书"), ("私", "师"), ("四", "书山")]]
+        weights = preferences(confirmed_pairs(confirmed), sounds)
+        self.assertEqual(weights, {("s", "sh"): 5})
+        self.assertEqual(han_distance(["sen"], ["shen"], weights), 6)
+        self.assertEqual(han_distance(["shen"], ["sen"], weights), 12)
+
     def test_split_names_and_saved_products(self):
         self.assertEqual(relevant_words("use nova note", ["NovaNote", "NotePad"]), ["NovaNote"])
         self.assertEqual(relevant_words("NovaNote.py `NovaNote` @NovaNote", ["NovaNote"]), [])

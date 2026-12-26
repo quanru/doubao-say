@@ -427,9 +427,16 @@ can match `Tim 帕`. This check skips sentences with programming terms such as
 Java or nested classes. The reading is used locally to find candidates.
 The model receives the transcript and matching spellings. It can favor a
 single dictated name or retain the original word when the sentence supports
-it. Ambiguous matches with multiple targets are omitted.
+it. Close ties are omitted.
 Changes to protected literals or negation patterns can trigger fallback to
 the transcript. [Evaluate corrected samples offline](tests/README.md#offline-dictation-comparison).
+
+For Chinese vocabulary, Linux uses the dictionary tone of each character
+to rank similar sounds. It skips a tone mismatch when you dictate a single
+word. A sentence can supply evidence for a different reading. This step
+cannot recover the pitch of the recording. Only explicit corrections of
+short Chinese terms adjust sound preferences, with limited weight. Forgetting
+a correction removes its contribution on the next lookup.
 
 With history enabled, **Remember edited phrases** saves up to four changed
 short Chinese or mixed-language clauses per dictation. Keep punctuation intact.
