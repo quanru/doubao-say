@@ -420,11 +420,13 @@ forget the pronunciation.
 
 Polishing uses up to 12 matching manual terms and five possible corrections
 per transcript. It checks English spelling, spacing and, with ICU `uconv`,
-similar Chinese pronunciations and mixed Chinese/English names. The reading
-is used locally to find candidates. The model receives the transcript and
-matching spellings. It can favor a single dictated name or retain the original
-word when the sentence supports it. Ambiguous matches with multiple targets
-are omitted.
+similar Chinese pronunciations and mixed Chinese/English names. A marked
+English name can also be suggested when the recognizer writes all its sounds
+in Chinese characters. This check skips sentences with programming terms
+such as Java or nested classes. The reading is used locally to find candidates.
+The model receives the transcript and matching spellings. It can favor a
+single dictated name or retain the original word when the sentence supports
+it. Ambiguous matches with multiple targets are omitted.
 Changes to protected literals or negation patterns can trigger fallback to
 the transcript. [Evaluate corrected samples offline](tests/README.md#offline-dictation-comparison).
 

@@ -116,6 +116,53 @@ def _reading_pattern(reading):
     return re.compile(left + r"[ \t]*".join(parts) + right, re.I | re.ASCII)
 
 
+# A technical noun can itself sound like a product name. Suppress this
+# weaker, cross-script hint when the surrounding text explains a code concept.
+_CODE_CONTEXT = re.compile(
+    r"内部类|嵌套类|父类|子类|类名|类库|类型|类别|类(?:中|的)?(?:定义|方法|对象|实例|属性|成员)|"
+    r"构造(?:函数|器|方法)|实例化|成员变量|私有成员|静态方法|继承|获取对象|泛型|指什么|什么意思|"
+    r"\b(?:class|static|public|private|java|kotlin)\b", re.I | re.ASCII)
+
+
+def _name_keys(reading, consonants):
+    """Index marked Latin names by consonants and both outer vowel sounds."""
+    if not 3 <= len(consonants) <= 7:
+        return
+    # Approximate long i and silent e within each part of the supplied reading.
+    parts = re.split("[ -]", reading.lower())
+    vowels = []
+    for part in parts:
+        part = re.sub(r"i([^aeiou])e$", r"ai\1", part)
+        vowels.extend(re.findall("[aeiou]+", part))
+    if len(vowels) < 2:
+        return
+    yield consonants, vowels[0], vowels[-1]
+    # Mandarin syllables often omit a final stop when transcribing a name.
+    if len(consonants) >= 4 and consonants[-1] in "bptdk":
+        yield consonants[:-1], vowels[0], vowels[-1]
+
+
+def _transliterated_hints(runs, index, sounds, known, options):
+    lengths = sorted({len(key[0]) for key in index}, reverse=True)
+    for run in runs:
+        syllables = [re.fullmatch("([a-z])([aeiou]+)", sounds.get(c, "")) for c in run]
+        for i in range(len(run) - min(lengths) + 1):
+            for length in lengths:
+                if i + length > len(run):
+                    continue
+                span = run[i:i + length]
+                parts = syllables[i:i + length]
+                if not all(parts):
+                    continue
+                onset = "".join(part[1] for part in parts)
+                final = parts[-1][2]
+                key = onset, parts[0][2], "e" if final == "ei" else final
+                if key in index:
+                    if span not in known:
+                        options[span].update(index[key])
+                    break  # Prefer the complete name over a shorter dropped-stop match.
+
+
 def _mixed_hints(plain, readings, sounds, known, options):
     # A syllable may be transcribed in Chinese and the rest in English.
     # Require a shared consonant sequence with a user-provided reading.
@@ -146,10 +193,15 @@ def candidates(text, words):
     literal_ids = re.search("设备|系统|订单|文件|链接|接口", plain)
     han = []
     readings = defaultdict(set)
+    transliterations = defaultdict(set)
     for word, reading in entries.items():
         if reading:
             if re.fullmatch("[A-Za-z -]+", reading):
-                readings[_consonants(re.sub("[ -]", "", reading.lower()))].add(word)
+                consonants = _consonants(re.sub("[ -]", "", reading.lower()))
+                readings[consonants].add(word)
+                if re.fullmatch("[A-Za-z]{4,24}", word):
+                    for key in _name_keys(reading, consonants):
+                        transliterations[key].add(word)
             for match in _reading_pattern(reading).finditer(plain):
                 if match[0].lower() not in known:
                     options[match[0]].add(word)
@@ -173,11 +225,18 @@ def candidates(text, words):
                       and re.fullmatch(span.lower() + "[aeiou]{2,3}", word)):
                     options[span].add(word)
     runs = _HAN.findall(plain)
-    if (runs and han) or (mixed and tokens and readings):
+    name_runs = []
+    if transliterations:
+        for sentence in re.split(r"[。！？!?\n]", plain):
+            if not _CODE_CONTEXT.search(sentence):
+                name_runs.extend(run for run in _HAN.findall(sentence) if len(run) >= 3)
+    if (runs and han) or name_runs or (mixed and tokens and readings):
         chars = set(re.findall("[一-鿿]", plain + "".join(han)))
         sounds = _readings(sorted(chars))
         _han_hints(runs, han, known, options, sounds)
-        if readings:
+        if name_runs:
+            _transliterated_hints(name_runs, transliterations, sounds, known, options)
+        if readings and tokens:
             _mixed_hints(plain, readings, sounds, known, options)
     return [(span, next(iter(names))) for span, names in options.items() if len(names) == 1][:_LIMIT]
 
@@ -199,7 +258,7 @@ def relevant_words(text, words):
     return relevant
 
 
-def candidate_prompt(prompt, text, words, corrections=()):
+def candidate_prompt(prompt, text, words, corrections=(), *, question_names=None):
     reserved = {c["recognized"].casefold() for c in corrections}
     hints = [(a, b) for a, b in candidates(text, words) if a.casefold() not in reserved]
     if words and re.search(r"在[^，。！？\n]{2,32}[A-Za-z][^，。！？\n]{0,24}[上中里]", _LITERAL.sub(" ", text)):
@@ -207,6 +266,10 @@ def candidate_prompt(prompt, text, words, corrections=()):
                    "且夹在两者之间的动词不合语法，考虑将误听的连接词还原为“跟”。保留真正的操作指令。")
     if not hints:
         return prompt
+    # Only names proposed in this request may explain the length of an edit.
+    if question_names is not None and isinstance(words, dict):
+        question_names.extend((a, b) for a, b in hints if words[b] and _HAN.fullmatch(a)
+                              and re.fullmatch("[A-Za-z]{4,24}", b))
     if len(hints) == 1 and text.strip(" \t.,!?，。！？") == hints[0][0]:
         return prompt + (
             "\n单独口述的一个词匹配到个人词典，优先输出词典拼写并保留标点。"

@@ -28,7 +28,7 @@ def polish_prompt_for_text(text, settings):
     return prepare_dictation(text, settings)[0]
 
 
-def prepare_dictation(text, settings):
+def prepare_dictation(text, settings, *, question_names=None):
     """Keep the prompt and its local spelling rules on the same vocabulary snapshot."""
     english = {}
     han_characters = len(re.findall(r"[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]", text))
@@ -40,7 +40,7 @@ def prepare_dictation(text, settings):
         store = PersonalStore()
         manual, corrections = store.vocabulary(), store.corrections()
         prompt = correction_prompt(vocabulary_prompt(prompt, relevant_words(text, manual)), text, corrections)
-        prompt = candidate_prompt(prompt, text, manual, corrections)
+        prompt = candidate_prompt(prompt, text, manual, corrections, question_names=question_names)
         prompt = product_prompt(prompt, text, manual, corrections)
         if settings.fcitx_enabled:
             from doubao_input.fcitx import LIMIT, spelling_prompt
@@ -245,10 +245,11 @@ class PolishManager:
                     text = PersonalStore().corrected_phrases(text)
                 except (OSError, ValueError, sqlite3.Error):
                     pass
+            question_names = []
             if probe:
                 prompt, english = "Return the supplied test sentence.", {}
             else:
-                prompt, english = prepare_dictation(text, settings)
+                prompt, english = prepare_dictation(text, settings, question_names=question_names)
             context = ""
             if session:
                 policy, context = session.references(text, settings)
@@ -266,7 +267,7 @@ class PolishManager:
             result = restore_spelling(result, english)
             if not probe:
                 result = release_spelling(result)
-            if not probe and not acceptable_edit(text, result):
+            if not probe and not acceptable_edit(text, result, question_names=question_names):
                 from doubao_input.i18n import tr
                 raise ValueError(tr("Polishing changed the dictation too much", "润色偏离原话"))
             return result

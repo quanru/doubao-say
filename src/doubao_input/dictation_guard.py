@@ -34,7 +34,7 @@ def _letters(text):
     return "".join(c for c in unicodedata.normalize("NFKC", text).casefold() if c.isalnum())
 
 
-def acceptable_edit(original, result):
+def acceptable_edit(original, result, *, question_names=()):
     if not result or not result.strip():
         return False
     if result == original:
@@ -54,6 +54,14 @@ def acceptable_edit(original, result):
         return True
     if not QUESTION.search(result):
         return False
+    # A short question can grow by several letters for one phonetic spelling.
+    # Require an otherwise identical question, including all punctuation.
+    for spoken, name in question_names:
+        if original.count(spoken) == 1:
+            before, _, after = original.partition(spoken)
+            if (result.startswith(before) and result.endswith(after)
+                    and result[len(before):len(result) - len(after)].strip(" \t") == name):
+                return True
     if len(edited) > len(source) + max(3, len(source) // 8):
         return False
     if edited.startswith(source) and len(edited) > len(source):

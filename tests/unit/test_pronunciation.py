@@ -1,14 +1,15 @@
 import json
 import os
 from pathlib import Path
+from queue import Queue
 import sqlite3
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from doubao_input.personal import PersonalStore
 from doubao_input.personal_corrections import hotword_context
-from doubao_input.polish import prepare_dictation
+from doubao_input.polish import PolishManager, prepare_dictation
 from doubao_input.product_vocabulary import product_prompt
 from doubao_input.settings import Settings
 from doubao_input.spelling_candidates import candidate_prompt, candidates, relevant_words
@@ -86,6 +87,48 @@ class PronunciationTests(unittest.TestCase):
             self.assertEqual(candidates("温bot", ["VinBot"]), [])
             self.assertEqual(candidates("温bot", dict(words, WenBat="wen bat")), [])
         self.assertEqual(candidates("WenBot", words), [])
+
+    def test_entire_annotated_name_transcribed_in_chinese(self):
+        words = {"TimePad": "time pad"}
+        sounds = {"泰": "tai", "姆": "mu", "帕": "pa", "他": "ta", "派": "pai", "达": "da"}
+        with patch("doubao_input.spelling_candidates._readings", return_value=sounds):
+            for text in ("泰姆帕", "请打开泰姆帕的设置", "在 desktop 里更新泰姆帕", "先写 Java。再打开泰姆帕"):
+                self.assertEqual(candidates(text, words), [("泰姆帕", "TimePad")])
+            for text in ("他姆帕", "泰姆派", "“泰姆帕”", "`泰姆帕`", "Java 内部类访问泰姆帕的成员",
+                         "泰姆帕的构造方法", "从泰姆帕中获取对象", "泰姆帕的私有成员"):
+                self.assertEqual(candidates(text, words), [])
+            self.assertEqual(candidates("泰姆帕达", words), [("泰姆帕达", "TimePad")])
+            self.assertEqual(candidates("泰姆帕", ["TimePad"]), [])
+            self.assertEqual(candidates("泰姆帕", dict(words, 泰姆帕="")), [])
+            self.assertEqual(candidates("泰姆帕", dict(words, TimePat="time pat")), [])
+            self.assertEqual(candidate_prompt("base", "泰姆帕", words, [{"recognized": "泰姆帕"}]), "base")
+        with patch("doubao_input.spelling_candidates._readings", return_value={}):
+            self.assertEqual(candidates("泰姆帕", words), [])
+
+    def test_only_a_selected_name_can_expand_a_short_question(self):
+        self.store.save_words("TimePad | time pad")
+        sounds = {"泰": "tai", "姆": "mu", "帕": "pa"}
+        client = Mock()
+        queue = Queue()
+        manager = PolishManager(queue.put, client)
+        self.addCleanup(manager.close)
+
+        def polish(original, answer):
+            client.polish.return_value = answer
+            completed = Mock()
+            manager.start(original, Settings(), "fake", completed)
+            queue.get(timeout=3)()
+            return completed.call_args.args[0]
+
+        with patch("doubao_input.spelling_candidates._readings", return_value=sounds):
+            for expected in ("TimePad 怎么用？", "TimePad怎么用？"):
+                self.assertEqual(polish("泰姆帕怎么用？", expected), expected)
+            for answer in ("TimePad 怎么用？点这里。", "TimePad 怎么用。", "OtherPad 怎么用？",
+                           "TimePad 不怎么用？", "TimePad 2 怎么用？"):
+                self.assertIsNone(polish("泰姆帕怎么用？", answer))
+            self.assertIsNone(polish("泰姆帕的构造方法呢？", "TimePad 的构造方法呢？"))
+            self.store.save_words("TimePad")
+            self.assertIsNone(polish("泰姆帕怎么用？", "TimePad 怎么用？"))
 
     def test_chinese_near_sounds_can_affect_both_syllables(self):
         sounds = {"浓": "nong", "龙": "long", "州": "zhou", "走": "zou"}
