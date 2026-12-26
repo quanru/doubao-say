@@ -15,7 +15,7 @@ from doubao_input.dictation import ContextProvider
 from doubao_input.dictation_guard import INSTRUCTIONS, QUESTION, acceptable_edit, dictation_request
 from doubao_input.english_spelling import english_hints, restore_spelling
 from doubao_input.settings import config_dir, polish_origin, write_atomic
-from doubao_input.spelling_candidates import candidate_prompt
+from doubao_input.spelling_candidates import candidate_prompt, relevant_words
 from doubao_input.protected_text import release_spelling
 from doubao_input.product_vocabulary import product_prompt
 from doubao_input.reasoning import reasoning_policy
@@ -38,9 +38,9 @@ def prepare_dictation(text, settings):
     try:
         from doubao_input.personal_corrections import correction_prompt
         store = PersonalStore()
-        manual, corrections = store.words(), store.corrections()
-        prompt = correction_prompt(vocabulary_prompt(prompt, manual), text, corrections)
-        prompt = candidate_prompt(prompt, text, manual)
+        manual, corrections = store.vocabulary(), store.corrections()
+        prompt = correction_prompt(vocabulary_prompt(prompt, relevant_words(text, manual)), text, corrections)
+        prompt = candidate_prompt(prompt, text, manual, corrections)
         prompt = product_prompt(prompt, text, manual, corrections)
         if settings.fcitx_enabled:
             from doubao_input.fcitx import LIMIT, spelling_prompt

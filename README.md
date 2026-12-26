@@ -412,8 +412,19 @@ against recognition, output and review. With history enabled, optional learning
 saves single-word changes, including some one-character insertions or deletions
 anchored to a short Chinese phrase, when you copy or retry from this editor.
 
-Polishing can suggest similar English spellings and, with ICU uconv, similar
-Chinese pronunciations from your manual vocabulary. These are hints only.
+On Linux, you can add one optional pronunciation on a vocabulary line, such as
+`NovaNote | nova note` or `NovaNote | 诺瓦 note`. The whole line counts toward
+the 80-character limit. Marked names get priority among manual hotwords.
+Only the spelling before `|` goes into the hotword list. Remove the suffix to
+forget the pronunciation.
+
+Polishing uses up to 12 matching manual terms and five possible corrections
+per transcript. It checks English spelling, spacing and, with ICU `uconv`,
+similar Chinese pronunciations and mixed Chinese/English names. The reading
+is used locally to find candidates. The model receives the transcript and
+matching spellings. It can favor a single dictated name or retain the original
+word when the sentence supports it. Ambiguous matches with multiple targets
+are omitted.
 Changes to protected literals or negation patterns can trigger fallback to
 the transcript. [Evaluate corrected samples offline](tests/README.md#offline-dictation-comparison).
 
