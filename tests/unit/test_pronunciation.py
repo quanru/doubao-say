@@ -300,3 +300,32 @@ class PronunciationTests(unittest.TestCase):
         self.assertEqual(relevant_words("NovaNote.py `NovaNote` @NovaNote", ["NovaNote"]), [])
         self.assertIn("GitHub", product_prompt("base", "Git Hub", ["GitHub"], []))
         self.assertEqual(product_prompt("base", "Git Hub", ["Github"], []), "base")
+
+    def test_pronunciation_eval_fixture_scoring_and_offline_recall(self):
+        import shutil
+        from tests.manual.pronunciation_eval import (
+            check_output, compare_reports, evaluate_offline, load_fixture, score_runs,
+        )
+        fixture = load_fixture()
+        self.assertGreaterEqual(len(fixture["cases"]), 60)
+        sample = fixture["cases"][0]
+        self.assertTrue(check_output(sample, "帮我打开 Vibelet"))
+        self.assertFalse(check_output(sample, "帮我打开 Web 类"))
+        self.assertFalse(check_output(sample, None))
+        before = score_runs([[
+            {"id": "N01", "group": "name_pos", "ok": False, "ms": 1200, "result": "x", "error": "", "note": ""},
+            {"id": "N51", "group": "name_neg", "ok": False, "ms": 1100, "result": "y", "error": "", "note": ""},
+        ]])
+        after = score_runs([[
+            {"id": "N01", "group": "name_pos", "ok": True, "ms": 900, "result": "ok", "error": "", "note": ""},
+            {"id": "N51", "group": "name_neg", "ok": True, "ms": 800, "result": "ok", "error": "", "note": ""},
+        ]])
+        diff = compare_reports(before, after)
+        self.assertEqual(diff["fixed"], ["N01", "N51"])
+        self.assertEqual(diff["regressed"], [])
+        self.assertEqual(diff["false_positive_delta"], -1)
+        if shutil.which("uconv"):
+            offline = evaluate_offline(fixture)
+            self.assertEqual(offline["failures"], [])
+            self.assertEqual(offline["expected_local_pass"], offline["expected_local_total"])
+            self.assertEqual(offline["empty_local_pass"], offline["empty_local_total"])
