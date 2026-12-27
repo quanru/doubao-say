@@ -46,6 +46,17 @@ def _partial_name(source, edited, marked):
     return False
 
 
+def _exact_marked_replacement(original, result, question_names):
+    """Allow an otherwise identical utterance when only one marked name changed."""
+    for spoken, name in question_names:
+        if original.count(spoken) == 1:
+            before, _, after = original.partition(spoken)
+            if (result.startswith(before) and result.endswith(after)
+                    and result[len(before):len(result) - len(after)].strip(" \t") == name):
+                return True
+    return False
+
+
 def edit_rejection_reason(original, result, *, question_names=()):
     """Return None when an edit is acceptable, or a short machine-readable reason."""
     if not result or not result.strip():
@@ -63,20 +74,17 @@ def edit_rejection_reason(original, result, *, question_names=()):
         return None
     if _partial_name(source, edited, question_names):
         return "partial_name"
+    is_question = bool(QUESTION.search(original))
+    if is_question and not QUESTION.search(result):
+        return "question_lost"
+    # A short spoken form can expand into a longer marked proper name without
+    # adding extra content; require all surrounding text and punctuation to match.
+    if _exact_marked_replacement(original, result, question_names):
+        return None
     if len(edited) > len(source) + max(8, len(source) // 3):
         return "length_limit"
-    if not QUESTION.search(original):
+    if not is_question:
         return None
-    if not QUESTION.search(result):
-        return "question_lost"
-    # A short question can grow by several letters for one phonetic spelling.
-    # Require an otherwise identical question, including all punctuation.
-    for spoken, name in question_names:
-        if original.count(spoken) == 1:
-            before, _, after = original.partition(spoken)
-            if (result.startswith(before) and result.endswith(after)
-                    and result[len(before):len(result) - len(after)].strip(" \t") == name):
-                return None
     if len(edited) > len(source) + max(3, len(source) // 8):
         return "question_growth"
     if edited.startswith(source) and len(edited) > len(source):

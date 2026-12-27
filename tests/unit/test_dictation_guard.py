@@ -43,6 +43,13 @@ class DictationGuardTests(unittest.TestCase):
         self.assertEqual(edit_rejection_reason("怎么重启？", "怎么重启再点设置菜单？"), "question_growth")
         self.assertIsNone(edit_rejection_reason("帮我打开 Web 类", "帮我打开 Vibelet",
                                                 question_names=[("Web 类", "Vibelet")]))
+        # Exact marked-name expansion bypasses generic length_limit while keeping safety guards.
+        self.assertIsNone(edit_rejection_reason("ES怎么用？", "Elasticsearch怎么用？",
+                                                question_names=[("ES", "Elasticsearch")]))
+        self.assertIsNone(edit_rejection_reason("打开 ES", "打开 Elasticsearch",
+                                                question_names=[("ES", "Elasticsearch")]))
+        self.assertEqual(edit_rejection_reason("ES怎么用？", "Elasticsearch怎么用再打开它？",
+                                               question_names=[("ES", "Elasticsearch")]), "length_limit")
 
     def test_polish_trace_is_opt_in_expires_and_never_logs_private_text(self):
         secret_text = "秘密内容 Web 类应用"
