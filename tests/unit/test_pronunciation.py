@@ -7,12 +7,20 @@ import tempfile
 import unittest
 from unittest.mock import Mock, patch
 
+from doubao_input.dictation_guard import acceptable_edit
 from doubao_input.personal import PersonalStore
 from doubao_input.personal_corrections import hotword_context
-from doubao_input.polish import PolishManager, prepare_dictation
+from doubao_input.polish import PolishManager, polish_prompt_for_text, prepare_dictation
 from doubao_input.product_vocabulary import product_prompt
+from doubao_input.pronunciation import (
+    abbrev_match, confirmed_pairs, han_distance, han_tone_distance,
+    name_distance, pinyin, preferences, reading_key, tone_cost,
+)
 from doubao_input.settings import Settings
-from doubao_input.spelling_candidates import candidate_prompt, candidates, relevant_words
+from doubao_input.spelling_candidates import (
+    CandidateHint, candidate_instructions, candidate_prompt, candidates,
+    relevant_words, spelling_hints,
+)
 
 
 class PronunciationTests(unittest.TestCase):
@@ -52,12 +60,14 @@ class PronunciationTests(unittest.TestCase):
         selected = hotword_context(self.store.recognition_words())
         self.assertEqual(json.loads(selected)["hotwords"][0]["word"], "NovaNote")
         self.assertNotIn("诺瓦", str(selected))
-        prompt, local = prepare_dictation("请打开诺瓦note", Settings())
-        self.assertIn('["诺瓦note", "NovaNote"]', prompt)
-        self.assertNotIn("Example", prompt)
-        self.assertNotIn("诺瓦 note", prompt)
+        prompt, local, hints = prepare_dictation("请打开诺瓦note", Settings())
         self.assertEqual(local, {})
-        unrelated, _ = prepare_dictation("无关内容", Settings(polish_prompt_zh="base"))
+        self.assertEqual(hints.items, (CandidateHint("诺瓦note", "NovaNote", "personal_name", "诺瓦 note"),))
+        self.assertNotIn("Example", prompt)
+        full_prompt = polish_prompt_for_text("请打开诺瓦note", Settings())
+        self.assertIn('"heard": "诺瓦note"', full_prompt)
+        self.assertIn('"candidate": "NovaNote"', full_prompt)
+        unrelated = polish_prompt_for_text("无关内容", Settings(polish_prompt_zh="base"))
         self.assertEqual(unrelated, "base")
 
     def test_reading_tolerates_spacing_but_not_identifiers(self):
@@ -90,7 +100,7 @@ class PronunciationTests(unittest.TestCase):
 
     def test_marked_name_with_a_chinese_final_syllable(self):
         words = {"TimePad": "time pad", "RimLet": "rim let"}
-        sounds = {"帕": "pa", "类": "lei", "雷": "lei", "了": "le", "里": "li"}
+        sounds = {"帕": "pà", "类": "lèi", "雷": "léi", "了": "le", "里": "lǐ"}
         with patch("doubao_input.spelling_candidates._readings", return_value=sounds):
             for span in ("Tim 帕", "tim帕", "Time 帕"):
                 self.assertEqual(candidates(f"打开{span}的设置", words), [(span, "TimePad")])
@@ -104,26 +114,32 @@ class PronunciationTests(unittest.TestCase):
         with patch("doubao_input.spelling_candidates._readings", return_value={}):
             self.assertEqual(candidates("Tim 帕", words), [])
 
-    def test_chinese_suffix_skips_code_categories_and_particles(self):
+    def test_chinese_suffix_skips_literals_and_neutral_particles_without_keyword_lists(self):
         words = {"RimLet": "rim let"}
-        with patch("doubao_input.spelling_candidates._readings", return_value={"类": "lei", "了": "le", "里": "li"}):
-            for text in ("定义一个 Rim 类", "Java 中的 Rim 类", "Rim 类的属性", "Rim 类应用",
-                         "Rim 类怎么定义？", "这个 Rim 类如何声明？", "Rim 类的实例字段",
-                         "Rim 类型", "Rim 类似", "Rim 类技术", "在用 Rim 了", "Rim 里", "“Rim 类”",
-                         "`Rim 类`", "Rim `x` 类", "RM 类", "Rim 类的初始化方法",
-                         "https://example.org/Rim类", "path/Rim类", "Rim类_id", "Rim类.js"):
+        # Real ICU tones mark particles like 了 as neutral tone (0), while 类/里 carry lexical tones.
+        sounds = {"在": "zài", "用": "yòng", "类": "lèi", "了": "le", "里": "lǐ"}
+        with patch("doubao_input.spelling_candidates._readings", return_value=sounds):
+            for text in ("在用 Rim 了", "Rim 里", "“Rim 类”", "`Rim 类`", "Rim `x` 类",
+                         "RM 类", "https://example.org/Rim类", "path/Rim类", "Rim类_id", "Rim类.js"):
                 with self.subTest(text=text):
                     self.assertEqual(candidates(text, words), [])
-            self.assertEqual(candidates("先写 Java。再打开 Rim 类。", words), [("Rim 类", "RimLet")])
+            # Semantic disambiguation (category/code vs app) is delegated to the model, not keyword regexes.
+            for text in ("定义一个 Rim 类", "Rim 类应用", "先写 Java。再打开 Rim 类。"):
+                with self.subTest(text=text):
+                    self.assertEqual(candidates(text, words), [("Rim 类", "RimLet")])
 
     def test_entire_annotated_name_transcribed_in_chinese(self):
-        words = {"TimePad": "time pad"}
-        sounds = {"泰": "tai", "姆": "mu", "帕": "pa", "他": "ta", "派": "pai", "达": "da"}
+        words = {"TimePad": "time pad", "NovaNote": "nova note"}
+        sounds = {
+            "泰": "tài", "姆": "mǔ", "帕": "pà", "他": "tā", "派": "pài", "达": "dá",
+            "诺": "nuò", "瓦": "wǎ", "特": "tè",
+        }
         with patch("doubao_input.spelling_candidates._readings", return_value=sounds):
             for text in ("泰姆帕", "请打开泰姆帕的设置", "在 desktop 里更新泰姆帕", "先写 Java。再打开泰姆帕"):
                 self.assertEqual(candidates(text, words), [("泰姆帕", "TimePad")])
-            for text in ("他姆帕", "泰姆派", "“泰姆帕”", "`泰姆帕`", "Java 内部类访问泰姆帕的成员",
-                         "泰姆帕的构造方法", "从泰姆帕中获取对象", "泰姆帕的私有成员"):
+            # Mandarin 'uo' maps cleanly to foreign 'o' (e.g. 诺瓦诺特 -> NovaNote).
+            self.assertEqual(candidates("打开诺瓦诺特记笔记", words), [("诺瓦诺特", "NovaNote")])
+            for text in ("他姆帕", "泰姆派", "“泰姆帕”", "`泰姆帕`"):
                 self.assertEqual(candidates(text, words), [])
             self.assertEqual(candidates("泰姆帕达", words), [("泰姆帕达", "TimePad")])
             self.assertEqual(candidates("泰姆帕", ["TimePad"]), [])
@@ -133,9 +149,9 @@ class PronunciationTests(unittest.TestCase):
         with patch("doubao_input.spelling_candidates._readings", return_value={}):
             self.assertEqual(candidates("泰姆帕", words), [])
 
-    def test_only_a_selected_name_can_expand_a_short_question(self):
+    def test_only_a_selected_name_can_expand_a_short_question_and_rejects_partial_edits(self):
         self.store.save_words("TimePad | time pad\nRimLet | rim let")
-        sounds = {"泰": "tai", "姆": "mu", "帕": "pa", "类": "lei"}
+        sounds = {"泰": "tài", "姆": "mǔ", "帕": "pà", "类": "lèi"}
         client = Mock()
         queue = Queue()
         manager = PolishManager(queue.put, client)
@@ -153,45 +169,51 @@ class PronunciationTests(unittest.TestCase):
                 self.assertEqual(polish("泰姆帕怎么用？", expected), expected)
             self.assertEqual(polish("Rem 类怎么用？", "RimLet 怎么用？"), "RimLet 怎么用？")
             self.assertIsNone(polish("Rem 类怎么用？", "RimLet 怎么用？请先打开它。"))
-            self.assertIsNone(polish("定义 Rem 类吗？", "定义 RimLet 吗？"))
+            # Partial mixed-script substitution (leaving the trailing Han syllable) is rejected.
+            self.assertIsNone(polish("这是一个 Rem 类应用。", "这是一个 RimLet 类应用。"))
+            self.assertFalse(acceptable_edit("这是一个 Web 类应用。", "这是一个 Vibelet 类应用。",
+                                             question_names=[("Web 类", "Vibelet")]))
+            self.assertTrue(acceptable_edit("帮我打开 Web 类。", "帮我打开 Vibelet。",
+                                            question_names=[("Web 类", "Vibelet")]))
             for answer in ("TimePad 怎么用？点这里。", "TimePad 怎么用。", "OtherPad 怎么用？",
                            "TimePad 不怎么用？", "TimePad 2 怎么用？"):
                 self.assertIsNone(polish("泰姆帕怎么用？", answer))
-            self.assertIsNone(polish("泰姆帕的构造方法呢？", "TimePad 的构造方法呢？"))
             self.store.save_words("TimePad")
             self.assertIsNone(polish("泰姆帕怎么用？", "TimePad 怎么用？"))
 
     def test_chinese_near_sounds_can_affect_both_syllables(self):
-        sounds = {"浓": "nong", "龙": "long", "州": "zhou", "走": "zou"}
+        sounds = {"浓": "nóng", "龙": "lóng", "州": "zhōu", "走": "zǒu", "去": "qù"}
         with patch("doubao_input.spelling_candidates._SOUNDS", {}), patch(
                 "doubao_input.spelling_candidates.han_sounds", side_effect=[{}, sounds]) as lookup:
+            self.assertEqual(candidates("去浓走", ["龙州"]), [])
+            self.assertEqual(candidates("去浓走", ["龙州"]), [("浓走", "龙州")])
             self.assertEqual(candidates("浓走", ["龙州"]), [])
-            self.assertEqual(candidates("浓走", ["龙州"]), [("浓走", "龙州")])
-            self.assertEqual(candidates("浓走", ["龙州", "龙走"]), [])
-            self.assertEqual(candidates("浓走", ["龙州", "浓走"]), [])
+            # Matching tone + second syllable decisively beats a two-syllable + tone mismatch.
+            self.assertEqual(candidates("去浓走", ["龙州", "龙走"]), [("浓走", "龙走")])
+            # Close ties remain omitted.
+            self.assertEqual(candidates("去浓走", ["浓州", "龙走"]), [])
+            self.assertEqual(candidates("去浓走", ["龙州", "浓走"]), [])
             self.assertEqual(lookup.call_count, 2)
 
-    def test_device_labels_do_not_get_fuzzy_hints(self):
-        sounds = {"铃": "lin", "灵": "lin", "声": "sen"}
-        with patch("doubao_input.spelling_candidates._readings", return_value=sounds):
-            self.assertEqual(candidates("铃声", ["灵声"]), [("铃声", "灵声")])
-            self.assertEqual(candidates("手机铃声", ["灵声"]), [])
-            self.assertEqual(candidates("铃声时长", ["灵声"]), [])
-
-    def test_short_abbreviations_retain_identifier_context(self):
+    def test_abbreviations_match_consonant_skeletons_and_skip_identifiers(self):
+        self.assertTrue(abbrev_match("VBL", "Vibelet"))
+        self.assertTrue(abbrev_match("NTB", "NoteLab"))
+        self.assertFalse(abbrev_match("XYZ", "Vibelet"))
         self.assertEqual(candidates("NTB", {"NoteLab": "note lab"}), [("NTB", "NoteLab")])
-        self.assertEqual(candidates("字段 NTB", {"NoteLab": "note lab"}), [])
+        self.assertEqual(candidates("VBL 怎么配对？", {"Vibelet": "vibe let"}), [("VBL", "Vibelet")])
         self.assertEqual(candidates("demo NTB_2", {"NoteLab": "note lab"}), [])
         self.assertEqual(candidates("要去 BL 吗", ["blue"]), [("BL", "blue")])
         self.assertEqual(candidates("BL", ["blue"]), [])
-        self.assertEqual(candidates("用户 BL", ["blue"]), [])
 
     def test_lexical_tones_are_local_and_ambiguous_terms_need_context(self):
-        from doubao_input.pronunciation import pinyin
         for value, expected in [("jiē", ("jie", 1)), ("shǒu", ("shou", 3)),
                                 ("jiè", ("jie", 4)), ("shào", ("shao", 4)),
                                 ("lǜ", ("lü", 4)), ("lüè", ("lüe", 4)), ("le", ("le", 0))]:
             self.assertEqual(pinyin(value), expected)
+        self.assertEqual(tone_cost(1, 1), 0)
+        self.assertEqual(tone_cost(2, 3), 6)
+        self.assertEqual(tone_cost(1, 4), 8)
+        self.assertEqual(han_tone_distance([1, 3], [4, 4]), 16)
         readings = {"介": "jiè", "绍": "shào", "接": "jiē", "手": "shǒu"}
         with patch("doubao_input.spelling_candidates._SOUNDS", {}), patch(
                 "doubao_input.spelling_candidates.han_sounds", return_value=readings) as lookup:
@@ -238,9 +260,9 @@ class PronunciationTests(unittest.TestCase):
             self.assertEqual(ranked(), before)
 
     def test_confirmations_are_directional_bounded_and_aligned(self):
-        from doubao_input.pronunciation import confirmed_pairs, han_distance, preferences
-        sounds = dict(zip("三山四是苏书私师泥", (
-            "san", "shan", "si", "shi", "su", "shu", "si", "shi", "ni")))
+        sounds = dict(zip("三山四是苏书私师泥介接绍手六漏", (
+            "san", "shan", "si", "shi", "su", "shu", "si", "shi", "ni",
+            "jie", "jie", "shao", "shou", "liu", "lou")))
         confirmed = [{"recognized": a, "corrected": b} for a, b in
                      [("三", "山"), ("三", "山"), ("三四", "山是"), ("三泥", "山书"),
                       ("四", "是"), ("苏", "书"), ("私", "师"), ("四", "书山")]]
@@ -248,6 +270,30 @@ class PronunciationTests(unittest.TestCase):
         self.assertEqual(weights, {("s", "sh"): 5})
         self.assertEqual(han_distance(["sen"], ["shen"], weights), 6)
         self.assertEqual(han_distance(["shen"], ["sen"], weights), 12)
+        # Confirmed vowel/final changes are also learned directionally.
+        vowel_weights = preferences(confirmed_pairs([
+            {"recognized": "介绍", "corrected": "接手"},
+            {"recognized": "六", "corrected": "漏"},
+        ]), sounds)
+        self.assertEqual(vowel_weights[("ao", "ou")], 1)
+        self.assertEqual(vowel_weights[("iu", "ou")], 1)
+        self.assertEqual(vowel_weights[("ou", "ao")], 0)
+
+    def test_structured_hints_distinguish_personal_names_and_vocabulary(self):
+        readings = {"介": "jiè", "绍": "shào", "接": "jiē", "手": "shǒu"}
+        vocab = {"Vibelet": "vibe let", "接手": ""}
+        with patch("doubao_input.spelling_candidates._readings", return_value=readings):
+            hints = spelling_hints("他离职以后我来介绍这个项目，然后介绍一下。", vocab)
+            self.assertEqual(hints.items, (CandidateHint("介绍", "接手", "vocabulary", ""),))
+            text = candidate_instructions(hints)
+            self.assertIn("逐个分句分别二选一", text)
+            self.assertIn('"heard": "介绍"', text)
+            self.assertIn('"candidate": "接手"', text)
+        name_hints = spelling_hints("打开 Weblet", vocab)
+        self.assertEqual(name_hints.items, (CandidateHint("Weblet", "Vibelet", "personal_name", "vibe let"),))
+        self.assertIn("personal_name", candidate_instructions(name_hints))
+        self.assertIsNotNone(name_distance(reading_key("nuo wa nuo te"), reading_key("nova note"),
+                                           han_start=True, han_end=True))
 
     def test_split_names_and_saved_products(self):
         self.assertEqual(relevant_words("use nova note", ["NovaNote", "NotePad"]), ["NovaNote"])

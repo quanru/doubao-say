@@ -34,6 +34,18 @@ def _letters(text):
     return "".join(c for c in unicodedata.normalize("NFKC", text).casefold() if c.isalnum())
 
 
+def _partial_name(source, edited, marked):
+    """Reject replacing only part of a mixed-script name, leaving a stray syllable."""
+    for spoken, name in marked:
+        target = _letters(name)
+        if target not in edited or target in source:
+            continue
+        pieces = re.findall("[a-zA-Z]+|[一-鿿]+", spoken)
+        if len(pieces) == 2 and any(edited.replace(target, part.lower(), 1) == source for part in pieces):
+            return True
+    return False
+
+
 def acceptable_edit(original, result, *, question_names=()):
     if not result or not result.strip():
         return False
@@ -48,6 +60,8 @@ def acceptable_edit(original, result, *, question_names=()):
         return False
     if source == edited:
         return True
+    if _partial_name(source, edited, question_names):
+        return False
     if len(edited) > len(source) + max(8, len(source) // 3):
         return False
     if not QUESTION.search(original):

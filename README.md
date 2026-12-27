@@ -421,13 +421,14 @@ forget the pronunciation.
 Polishing uses up to 12 matching manual terms and five possible corrections
 per transcript. It checks English spelling, spacing and, with ICU `uconv`,
 similar Chinese pronunciations and mixed Chinese/English names. A marked
-English name can also be suggested when the recognizer writes the entire name
-or its final syllable in Chinese characters. For example, `TimePad | time pad`
-can match `Tim 帕`. This check skips sentences with programming terms such as
-Java or nested classes. The reading is used locally to find candidates.
-The model receives the transcript and matching spellings. It can favor a
+English name can also be suggested when the recognizer writes the entire name,
+a consonant abbreviation, or its final syllable in Chinese characters. For
+example, `TimePad | time pad` can match `Tim 帕`. Local phonetic scoring finds
+candidates without hardcoded domain keyword blacklists; the model receives the
+transcript together with aligned candidate pairs so it can choose per clause
+whether to keep the literal wording or adopt the personal term. It can favor a
 single dictated name or retain the original word when the sentence supports
-it. Close ties are omitted.
+it. Close ties and partial mixed-script replacements are omitted or rejected.
 Changes to protected literals or negation patterns can trigger fallback to
 the transcript. [Evaluate corrected samples offline](tests/README.md#offline-dictation-comparison).
 
