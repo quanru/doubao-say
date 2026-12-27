@@ -81,6 +81,7 @@ class PersonalStore:
             with db:
                 db.execute("PRAGMA secure_delete=ON")
                 db.execute("CREATE TABLE IF NOT EXISTS words (term TEXT PRIMARY KEY)")
+                db.execute("CREATE TABLE IF NOT EXISTS word_readings (term TEXT PRIMARY KEY, reading TEXT NOT NULL)")
                 db.execute("CREATE TABLE IF NOT EXISTS history (id TEXT PRIMARY KEY, created REAL, original TEXT, output TEXT, polished INTEGER, status TEXT)")
                 db.execute("CREATE INDEX IF NOT EXISTS history_created ON history(created)")
                 db.execute("CREATE TABLE IF NOT EXISTS preferences (key TEXT PRIMARY KEY, value TEXT)")
@@ -100,12 +101,33 @@ class PersonalStore:
         with self.database() as db:
             return [row[0] for row in db.execute("SELECT term FROM words ORDER BY rowid")]
 
-    def save_words(self, text):
-        words = normalize_words(text)
+    def vocabulary(self):
+        """Keep readings local and separate from the spellings used by recognition."""
         with self.database() as db:
+            return dict(db.execute("""SELECT w.term, COALESCE(r.reading, '') FROM words w
+                LEFT JOIN word_readings r ON w.term=r.term ORDER BY w.rowid"""))
+
+    def save_words(self, text):
+        entries = {}
+        seen = set()
+        for line in normalize_words(text):
+            term, sep, reading = line.partition("|")
+            term, reading = term.strip(), reading.strip()
+            if not term or (sep and not re.fullmatch(r"[A-Za-z一-鿿]+(?:[ -][A-Za-z一-鿿]+)*", reading)):
+                raise ValueError("Expected a term and a pronunciation")
+            if reading and len(f"{term} | {reading}") > 80:
+                raise ValueError("Vocabulary line is too long")
+            if term.casefold() in seen:
+                raise ValueError("Use one reading per term")
+            entries[term] = reading
+            seen.add(term.casefold())
+        with self.database() as db:
+            db.execute("DELETE FROM word_readings")
             db.execute("DELETE FROM words")
-            db.executemany("INSERT INTO words VALUES (?)", [(word,) for word in words])
-        return words
+            db.executemany("INSERT INTO words VALUES (?)", [(word,) for word in entries])
+            db.executemany("INSERT INTO word_readings VALUES (?,?)",
+                           [(word, reading) for word, reading in entries.items() if reading])
+        return list(entries)
 
     def enabled(self):
         with self.database() as db:
@@ -233,7 +255,8 @@ class PersonalStore:
         from doubao_input.personal_corrections import rank_vocabulary
         corrections = self.corrections()
         confirmed = [item["corrected"] for item in corrections]
-        manual = self.words()
+        entries = self.vocabulary()
+        manual = list(entries)
         if (confirmed or manual) and self.enabled():
             with self.database() as db:
                 db.row_factory = sqlite3.Row
@@ -244,6 +267,8 @@ class PersonalStore:
                     WHERE h.status IN ('sent','attempted')
                     ORDER BY h.created DESC, h.rowid DESC LIMIT 64""").fetchall()
             rank_vocabulary(confirmed, manual, corrections, rows)
+        # Stable sort within the manual tier. The ASR service only receives spellings.
+        manual.sort(key=lambda word: not entries[word])
         words = confirmed + manual + self.automatic_words()
         selected, seen = [], set()
         for word in words:

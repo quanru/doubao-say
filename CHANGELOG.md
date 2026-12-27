@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.14.0
+
+- Linux personal vocabulary now supports optional pronunciation readings (`Term | reading`) used locally for phonetic matching, while keeping only standard spellings in Volcengine ASR hotword requests.
+- Unified weighted phonetic scoring matches marked names across English near-spellings, consonant abbreviations, mixed Chinese/English syllables, and full-Chinese transliterations without hardcoded domain keyword blacklists.
+- Chinese vocabulary ranking now uses ICU `uconv` lexical tones and bounded, directional preferences learned only from explicitly confirmed corrections; forgetting a correction removes its effect immediately.
+- Polishing receives aligned candidate pairs for per-clause disambiguation, guards against partial mixed-script replacements, uses `temperature=0` for consistent edits, and adds an opt-in 5-minute `polish-trace` metadata diagnostic marker that never logs transcripts or secrets.
+- Added a 73-case synthetic offline/live pronunciation and disambiguation A/B evaluation suite under `tests/manual/pronunciation_eval.py`.
+- Verify downloads against SHA256SUMS. Live microphone, physical-key, and account checks remain separate manual acceptance steps.
+
 ## 1.13.0
 
 - Linux and macOS now suggest common product names such as GitHub, DeepSeek, Mac mini and ChatGPT. Personal vocabulary takes priority. Built-in names fill unused Volcengine hotword space.

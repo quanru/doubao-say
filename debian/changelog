@@ -1,3 +1,10 @@
+doubao-say (1.14.0-1) noble; urgency=medium
+
+  * Support optional pronunciation readings, lexical tone ranking, and aligned N-best polishing disambiguation on Linux.
+  * Use temperature=0 for polishing, add opt-in polish-trace diagnostics, and add a 73-case pronunciation A/B evaluation suite.
+
+ -- quanru <quanruzhuoxiu@gmail.com>  Sun, 27 Dec 2026 20:15:00 +0800
+
 doubao-say (1.13.0-1) noble; urgency=medium
 
   * Adapt microphone timing and guard technical dictation during polishing.

@@ -242,6 +242,19 @@ marker to stop early; an expired marker does not restart tracing after app relau
 Use the timestamps to distinguish missing audio, a missed onset and busy routing.
 No trace or synthetic test establishes physical PTT state.
 
+## Short polish diagnostic trace
+
+For an explicitly requested polishing diagnosis, touch
+`${XDG_STATE_HOME:-$HOME/.local/state}/doubao-say/polish-trace` while the app runs.
+For five minutes each non-probe polishing request logs one metadata summary line:
+phase (`final`/`speculative`), provider, model, reasoning/streaming flags, input
+and output character counts, whether text changed, candidate/marked counts,
+isolated-word flag, context character count, exact guard outcome (`ok`, error, or
+rejection reason such as `partial_name` or `facts_changed`), and elapsed
+milliseconds. It never logs transcripts, prompts, vocabulary text, screen text,
+or credentials. Remove the marker to stop early; an expired marker does not
+restart tracing after app relaunch.
+
 ## Dictation regression cases
 
 Python and Swift tests use the same synthetic cases in `tests/fixtures/dictation.json`.
@@ -266,3 +279,32 @@ Latency from release to delivery is optional. Compare identical samples across
 builds. Counts summarize edits, literal mismatches, potential changes of fact
 (including negation) and nearest-rank latency percentiles. These are heuristics,
 not a semantic accuracy score. No recordings are read or sent.
+
+### Pronunciation and disambiguation A/B evaluation
+
+The 73 synthetic cases in `tests/fixtures/pronunciation_eval.json` cover four
+groups: marked cross-script personal names (`name_pos` / `name_neg`, including
+mixed Latin/Chinese syllables, full-Chinese transliterations, 3-letter consonant
+abbreviations, category/programming disambiguation, and generalization names)
+and Chinese/English near-sound vocabulary (`han_pos` / `han_neg`, including tone
+and accent confusions and dual-occurrence sentences where only one clause should
+change).
+
+Run the zero-network offline local-retrieval check (requires ICU `uconv`):
+
+```sh
+PYTHONPATH=src:. .venv/bin/python -m tests.manual.pronunciation_eval
+```
+
+Run end-to-end live polishing against the configured local model in an isolated
+temporary `XDG_CONFIG_HOME` (never mutates personal vocabulary or prints keys),
+optionally saving and comparing JSON reports across revisions:
+
+```sh
+PYTHONPATH=src:. .venv/bin/python -m tests.manual.pronunciation_eval --live --runs 2 \
+  --json-out artifacts/verification/pronunciation/after.json \
+  --compare artifacts/verification/pronunciation/before.json
+```
+
+Use `--group` (`name_pos`, `name_neg`, `han_pos`, `han_neg`) or `--id` to target
+specific slices during iteration.

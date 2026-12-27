@@ -42,7 +42,8 @@ def session_words(store):
 def product_prompt(prompt, text, manual, corrections):
     plain = re.sub(_PROTECTED, " ", text)
     hints = {}
-    for name in available(manual, corrections):
+    # A saved standard spelling should still benefit from its public aliases.
+    for name in available([w for w in manual if w not in PRODUCTS], corrections):
         for term in (name, *PRODUCTS[name]):
             pattern = r"(?<![A-Za-z0-9_@./+#=-])" + re.escape(term) + r"(?![A-Za-z0-9_@/+#=-]|\.[A-Za-z0-9])"
             match = re.search(pattern, plain, re.I | re.ASCII)

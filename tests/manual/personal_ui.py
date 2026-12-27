@@ -63,9 +63,12 @@ with tempfile.TemporaryDirectory() as temp:
     assert window.window.get_visible()
     for editor in (window.recent_editor, window.words_editor):
         assert editor.get_top_margin() == 12 and editor.get_left_margin() == 12
-    window.words_editor.get_buffer().set_text("Vibelet\nMidscene")
+    window.words_editor.get_buffer().set_text("Vibelet\nMidscene | mid scene")
     drain(0.8)
     assert store.words() == ["Vibelet", "Midscene"]
+    assert store.vocabulary()["Midscene"] == "mid scene"
+    window.refresh()
+    assert "Midscene | mid scene" in window.text(window.words_editor)
     window.enabled.set_active(False); assert not store.enabled()
     window.enabled.set_active(True); assert store.enabled()
     assert window.history_box.get_first_child() is not None

@@ -36,7 +36,8 @@ class QualityTests(unittest.TestCase):
 
     def test_suggestions_only(self):
         from unittest.mock import patch
-        from doubao_input.spelling_candidates import candidates, _sound
+        from doubao_input.pronunciation import sound_bucket
+        from doubao_input.spelling_candidates import candidates
         self.assertEqual(candidates("合并 pr 之前", ["PR"]), [("pr", "PR")])
         self.assertEqual(candidates("in the morning", ["IN"]), [])
         self.assertEqual(candidates("使用deep sick", ["DeepSeek"]), [("deep sick", "DeepSeek")])
@@ -53,7 +54,7 @@ class QualityTests(unittest.TestCase):
         with patch("doubao_input.spelling_candidates._SOUNDS", {}), patch("subprocess.run", side_effect=FileNotFoundError):
             self.assertEqual(candidates("去湖州", ["福州"]), [])
         for a, b in [("fu", "hu"), ("nan", "lang"), ("shen", "seng"), ("zin", "zhing")]:
-            self.assertEqual(_sound(a), _sound(b))
+            self.assertEqual(sound_bucket(a), sound_bucket(b))
 
     def test_levels(self):
         from doubao_input.speech_levels import SpeechLevels

@@ -221,7 +221,9 @@ class PersonalWindow:
         self.update_review()
 
         vocabulary = self.page(notebook, tr("Personal vocabulary", "个人词汇"), scroll=True)
-        vocabulary.append(self.label(tr("One term per line. Volcengine receives a short hotword list, confirmed spellings first. Recent dictations help rank saved words while history is on. Other services use terms only for polishing.", "每行一词。火山引擎会接收部分热词，已确认的词优先。开启历史记录后，按近期听写动态排序。其他服务仅在润色时参考。")))
+        vocabulary.append(self.label(tr(
+            "One term per line. Add an optional pronunciation with |, e.g. NovaNote | nova note. Volcengine receives selected spellings only.",
+            "每行一词，可用 | 标注读音，例如 NovaNote | 诺瓦 note。火山引擎热词只接收选中的标准写法。")))
         self.words_editor, scroll = self.editor(130)
         self.words_editor.get_buffer().connect("changed", self.changed)
         vocabulary.append(scroll)
@@ -324,14 +326,16 @@ class PersonalWindow:
             self.feedback.set_text(tr("Vocabulary saved automatically.", "个人词汇已自动保存。"))
             return True
         except Exception:
-            self.feedback.set_text(tr("Could not save vocabulary. Use one term per line, up to 200 terms of 80 characters each.", "词汇保存失败：每行一个词，最多 200 个，每个最多 80 个字符。"))
+            self.feedback.set_text(tr("Check duplicate terms and readings. Use up to 200 lines, 80 characters each.", "保存失败，请检查重复词和读音。最多 200 行，每行 80 字。"))
             return False
 
     def refresh(self):
         self.loading = True
         try:
             if not self.dirty:
-                self.words_editor.get_buffer().set_text("\n".join(self.store.words()))
+                lines = [f"{word} | {reading}" if reading else word
+                         for word, reading in self.store.vocabulary().items()]
+                self.words_editor.get_buffer().set_text("\n".join(lines))
             self.enabled.set_active(self.store.enabled())
             self.auto_hotwords.set_active(self.store.auto_hotwords_enabled())
             rows = self.store.history(limit=self.limit)

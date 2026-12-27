@@ -89,12 +89,13 @@ def bounded_candidates(candidates):
     return {line: candidates[line] for line in lines}
 
 
-def han_sounds(text, *, timeout=None):
+def han_sounds(text, *, timeout=None, tones=False):
     han = sorted(set(re.findall(r"[\u3400-\u9fff]", text)))
     sounds = {}
     if han:
         try:
-            result = subprocess.run(["uconv", "-x", "Han-Latin; Latin-ASCII; Lower"],
+            transform = "Han-Latin; Lower" if tones else "Han-Latin; Latin-ASCII; Lower"
+            result = subprocess.run(["uconv", "-x", transform],
                 input="\n".join(han), capture_output=True, text=True, timeout=timeout or ICU_TIMEOUT_SECONDS)
             if result.returncode == 0 and len(result.stdout.splitlines()) == len(han):
                 sounds = dict(zip(han, result.stdout.splitlines()))

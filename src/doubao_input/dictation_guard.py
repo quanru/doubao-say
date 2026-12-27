@@ -34,31 +34,68 @@ def _letters(text):
     return "".join(c for c in unicodedata.normalize("NFKC", text).casefold() if c.isalnum())
 
 
-def acceptable_edit(original, result):
+def _partial_name(source, edited, marked):
+    """Reject replacing only part of a mixed-script name, leaving a stray syllable."""
+    for spoken, name in marked:
+        target = _letters(name)
+        if target not in edited or target in source:
+            continue
+        pieces = re.findall("[a-zA-Z]+|[一-鿿]+", spoken)
+        if len(pieces) == 2 and any(edited.replace(target, part.lower(), 1) == source for part in pieces):
+            return True
+    return False
+
+
+def _exact_marked_replacement(original, result, question_names):
+    """Allow an otherwise identical utterance when only one marked name changed."""
+    for spoken, name in question_names:
+        if original.count(spoken) == 1:
+            before, _, after = original.partition(spoken)
+            if (result.startswith(before) and result.endswith(after)
+                    and result[len(before):len(result) - len(after)].strip(" \t") == name):
+                return True
+    return False
+
+
+def edit_rejection_reason(original, result, *, question_names=()):
+    """Return None when an edit is acceptable, or a short machine-readable reason."""
     if not result or not result.strip():
-        return False
+        return "empty"
     if result == original:
-        return True
+        return None
     if result.lstrip().startswith(('{"transcript"', '```json')) and not original.lstrip().startswith(("{", "```")):
-        return False
+        return "json_wrapper"
     if not same_facts(release_spelling(original), result):
-        return False
+        return "facts_changed"
     source, edited = _letters(original), _letters(result)
     if re.search(r"[?？][\s”’\"']*$", original) and not re.search(r"[?？][\s”’\"']*$", result):
-        return False
+        return "dropped_question_mark"
     if source == edited:
-        return True
+        return None
+    if _partial_name(source, edited, question_names):
+        return "partial_name"
+    is_question = bool(QUESTION.search(original))
+    if is_question and not QUESTION.search(result):
+        return "question_lost"
+    # A short spoken form can expand into a longer marked proper name without
+    # adding extra content; require all surrounding text and punctuation to match.
+    if _exact_marked_replacement(original, result, question_names):
+        return None
     if len(edited) > len(source) + max(8, len(source) // 3):
-        return False
-    if not QUESTION.search(original):
-        return True
-    if not QUESTION.search(result):
-        return False
+        return "length_limit"
+    if not is_question:
+        return None
     if len(edited) > len(source) + max(3, len(source) // 8):
-        return False
+        return "question_growth"
     if edited.startswith(source) and len(edited) > len(source):
-        return False
+        return "question_prefix_expansion"
     # Bound comparison work for long or repetitive dictations.
     if max(len(source), len(edited)) > 1600:
-        return False
-    return SequenceMatcher(None, source, edited, autojunk=False).ratio() >= 0.70
+        return "length_cap"
+    if SequenceMatcher(None, source, edited, autojunk=False).ratio() < 0.70:
+        return "low_similarity"
+    return None
+
+
+def acceptable_edit(original, result, *, question_names=()):
+    return edit_rejection_reason(original, result, question_names=question_names) is None
