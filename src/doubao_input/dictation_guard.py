@@ -46,28 +46,29 @@ def _partial_name(source, edited, marked):
     return False
 
 
-def acceptable_edit(original, result, *, question_names=()):
+def edit_rejection_reason(original, result, *, question_names=()):
+    """Return None when an edit is acceptable, or a short machine-readable reason."""
     if not result or not result.strip():
-        return False
+        return "empty"
     if result == original:
-        return True
+        return None
     if result.lstrip().startswith(('{"transcript"', '```json')) and not original.lstrip().startswith(("{", "```")):
-        return False
+        return "json_wrapper"
     if not same_facts(release_spelling(original), result):
-        return False
+        return "facts_changed"
     source, edited = _letters(original), _letters(result)
     if re.search(r"[?？][\s”’\"']*$", original) and not re.search(r"[?？][\s”’\"']*$", result):
-        return False
+        return "dropped_question_mark"
     if source == edited:
-        return True
+        return None
     if _partial_name(source, edited, question_names):
-        return False
+        return "partial_name"
     if len(edited) > len(source) + max(8, len(source) // 3):
-        return False
+        return "length_limit"
     if not QUESTION.search(original):
-        return True
+        return None
     if not QUESTION.search(result):
-        return False
+        return "question_lost"
     # A short question can grow by several letters for one phonetic spelling.
     # Require an otherwise identical question, including all punctuation.
     for spoken, name in question_names:
@@ -75,12 +76,18 @@ def acceptable_edit(original, result, *, question_names=()):
             before, _, after = original.partition(spoken)
             if (result.startswith(before) and result.endswith(after)
                     and result[len(before):len(result) - len(after)].strip(" \t") == name):
-                return True
+                return None
     if len(edited) > len(source) + max(3, len(source) // 8):
-        return False
+        return "question_growth"
     if edited.startswith(source) and len(edited) > len(source):
-        return False
+        return "question_prefix_expansion"
     # Bound comparison work for long or repetitive dictations.
     if max(len(source), len(edited)) > 1600:
-        return False
-    return SequenceMatcher(None, source, edited, autojunk=False).ratio() >= 0.70
+        return "length_cap"
+    if SequenceMatcher(None, source, edited, autojunk=False).ratio() < 0.70:
+        return "low_similarity"
+    return None
+
+
+def acceptable_edit(original, result, *, question_names=()):
+    return edit_rejection_reason(original, result, question_names=question_names) is None

@@ -242,6 +242,19 @@ marker to stop early; an expired marker does not restart tracing after app relau
 Use the timestamps to distinguish missing audio, a missed onset and busy routing.
 No trace or synthetic test establishes physical PTT state.
 
+## Short polish diagnostic trace
+
+For an explicitly requested polishing diagnosis, touch
+`${XDG_STATE_HOME:-$HOME/.local/state}/doubao-say/polish-trace` while the app runs.
+For five minutes each non-probe polishing request logs one metadata summary line:
+phase (`final`/`speculative`), provider, model, reasoning/streaming flags, input
+and output character counts, whether text changed, candidate/marked counts,
+isolated-word flag, context character count, exact guard outcome (`ok`, error, or
+rejection reason such as `partial_name` or `facts_changed`), and elapsed
+milliseconds. It never logs transcripts, prompts, vocabulary text, screen text,
+or credentials. Remove the marker to stop early; an expired marker does not
+restart tracing after app relaunch.
+
 ## Dictation regression cases
 
 Python and Swift tests use the same synthetic cases in `tests/fixtures/dictation.json`.

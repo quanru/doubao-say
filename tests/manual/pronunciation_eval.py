@@ -127,6 +127,7 @@ def score_runs(runs):
     pos_rows = [r for r in all_rows if r["group"].endswith("_pos")]
     delays = [r["ms"] for r in all_rows]
     failures = [r for r in all_rows if not r["ok"]]
+    timeouts = sum(r["result"] is None for r in all_rows)
     return {
         "runs": len(runs),
         "total_pass": sum(r["ok"] for r in all_rows),
@@ -134,8 +135,9 @@ def score_runs(runs):
         "overall_rate": round(sum(r["ok"] for r in all_rows) / len(all_rows), 4) if all_rows else 0.0,
         "pos_pass": sum(r["ok"] for r in pos_rows),
         "pos_total": len(pos_rows),
-        "false_positives": sum(not r["ok"] for r in neg_rows),
+        "false_positives": sum(r["result"] is not None and not r["ok"] for r in neg_rows),
         "neg_total": len(neg_rows),
+        "timeouts": timeouts,
         "p50_ms": _percentile(delays, 50),
         "p95_ms": _percentile(delays, 95),
         "groups": per_group,
@@ -258,6 +260,7 @@ def main(argv=None):
             f"[live] model={live['model']} runs={live['runs']} "
             f"total={live['total_pass']}/{live['total_cases']} ({live['overall_rate']:.1%}) "
             f"false_positives={live['false_positives']}/{live['neg_total']} "
+            f"timeouts={live['timeouts']} "
             f"P50={live['p50_ms']}ms P95={live['p95_ms']}ms"
         )
         for gname in GROUPS:
